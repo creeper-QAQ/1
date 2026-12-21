@@ -51,6 +51,7 @@ final class Take {
             Archive.save(new File(dir,"camera.json"),cam);
             log("quality_samples",Sample.HEADER);
             log("surface",SceneTracker.HEADER);
+            log("revisit","elapsed_ns,source_anchor,matched_orb_points");
             log("gps","elapsed_ns,utc_ms,lat_deg,lon_deg,accuracy_m,speed_mps,provider,altitude_m,bearing_deg");
             log("imu","elapsed_ns,type,x,y,z,accuracy");
             log("orientation","elapsed_ns,type,qx,qy,qz,qw,accuracy,heading_error_deg,back_az_deg,pitch_deg,reference");

@@ -81,6 +81,10 @@ final class Campus {
     static double number(JSONObject p,String key,double d,double low,double high){
         double n=p.optDouble(key,d);return n>=low&&n<=high?n:d;
     }
+    private V mid(V a,V b,int j,int n){
+        V v=new V(nodes.size(),a.x+(b.x-a.x)*j/n,a.y+(b.y-a.y)*j/n);
+        nodes.add(v);return v;
+    }
     void line(JSONArray list,String id,String name,JSONObject props)throws Exception{
         V prev=null;int count=0;
         for(int i=0;i<list.length();i++){
@@ -88,7 +92,7 @@ final class Campus {
             if(prev!=null&&prev!=b){
                 V a=prev;int n=(int)ceil(a.dist(b)/20);
                 for(int j=1;j<=n;j++){
-                    V v=j==n?b:node(new V(-1,a.x+(b.x-a.x)*j/n,a.y+(b.y-a.y)*j/n));
+                    V v=j==n?b:mid(a,b,j,n);
                     String key=min(prev.i,v.i)+":"+max(prev.i,v.i);
                     if(prev!=v&&pairs.add(key)){
                         Edge e=new Edge(prev,v,"road/"+id+"/"+(++count),name);

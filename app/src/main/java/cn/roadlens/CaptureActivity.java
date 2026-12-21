@@ -107,7 +107,7 @@ public final class CaptureActivity extends ComponentActivity {
         preview.setScaleType(PreviewView.ScaleType.FILL_CENTER);preview.setBackgroundColor(Color.BLACK);
         FrameLayout frame=new FrameLayout(this);frame.addView(preview,new FrameLayout.LayoutParams(-1,-1));
         overlay=new SurfaceOverlay(this);frame.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
-        survey=new PreviewSurvey(preview,overlay);
+        survey=new PreviewSurvey(preview,overlay);survey.road=road;
         mini=new CampusMap(this,true);
         FrameLayout.LayoutParams box=new FrameLayout.LayoutParams(ui.dp(wide?102:108),ui.dp(wide?102:108),Gravity.TOP|Gravity.END);
         box.setMargins(0,ui.dp(9),ui.dp(9),0);frame.addView(mini,box);
@@ -122,8 +122,17 @@ public final class CaptureActivity extends ComponentActivity {
         quality=ui.txt("等待采样",13,0xffc2d9d2,false);ui.add(panel,quality,4);
         hint=ui.txt("请在允许通行的路面操作",17,AMBER,true);ui.add(panel,hint,8);
         hint.setMinLines(1);
-        TextView legend=ui.txt("橙 待采　蓝 清晰　绿 多视角估计　空白 未知",12,0xffc3e9d4,false);
+        TextView legend=ui.txt("橙 待采  蓝 清晰  绿 多角度  紫 历史  空白 未知",12,0xffc3e9d4,false);
         ui.add(panel,legend,4);
+        TextView toggle=ui.txt("实景 · 标准",12,LIME,true);toggle.setPadding(ui.dp(9),ui.dp(9),ui.dp(9),ui.dp(9));
+        toggle.setBackground(ui.box(0xd9123029,12));
+        FrameLayout.LayoutParams opt=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
+        opt.setMargins(ui.dp(10),ui.dp(52),0,0);frame.addView(toggle,opt);
+        toggle.setOnClickListener(v->{
+            survey.mode=(survey.mode+1)%3;
+            toggle.setText(new String[]{"实景 · 标准","实景 · 省电","实景 · 关闭"}[survey.mode]);
+            overlay.offline(survey.mode==2?"实景暂停 · 保留画质检测":"重新跟踪");
+        });
         LinearLayout extras=ui.row();ui.add(panel,extras,4);
         calibrate=ui.button("沿路校准相对方向",0xff284d45,WHITE,()->{
             if(telemetry.calibrate())ui.say("已将当前镜头方向记为前方，仅当次相对提示");

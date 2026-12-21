@@ -43,6 +43,13 @@ public class CampusTest {
         assertFalse(e.needed());assertEquals(2,c.plan(0,true).goals);
         e.missing=true;assertEquals(3,c.plan(0,true).goals);
     }
+    @Test public void noJunctionAtInterpolatedMidpoint()throws Exception{
+        Campus c=new Campus();
+        c.line(new JSONArray("[[-0.00015,0],[0.00015,0]]"),"1","a",new JSONObject());
+        c.line(new JSONArray("[[0,-0.00015],[0,0.00015]]"),"2","b",new JSONObject());
+        assertEquals(2,c.plan(0,false).unreachable);
+        assertEquals(2,c.plan(0,false).goals);
+    }
     @Test(expected=Exception.class) public void rejectUnknownCrs()throws Exception{
         Campus.parse(new JSONObject("{\"crs\":\"xyz\",\"type\":\"FeatureCollection\",\"features\":[]}"));
     }

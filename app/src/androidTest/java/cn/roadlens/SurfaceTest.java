@@ -9,6 +9,24 @@ import java.util.Random;
 
 @RunWith(AndroidJUnit4.class)
 public class SurfaceTest {
+    @Test public void historyRequiresVisualSupportAndPosition()throws Exception{
+        assertTrue(OpenCVLoader.initLocal());
+        SceneTracker t=new SceneTracker();Revisit revisit=new Revisit();
+        Sample s=new Sample();s.fix=new Route.Fix(100,0,0,2,1);s.az=0;
+        int w=368,h=256;Random random=new Random(3);byte[] bytes=new byte[w*h];random.nextBytes(bytes);
+        try{
+            SceneTracker.Frame frame=t.update(bytes,w,h,1000,260,null,true,true,0);
+            for(float[] point:frame.dots)point[2]=2;
+            Revisit.Patch a=revisit.describe(t.previous,frame,s);assertNotNull(a);
+            assertTrue(Revisit.align(a,a).size()>=5);
+            s.az=90;assertTrue(Double.isInfinite(a.score(s)));
+            s.az=0;s.fix=new Route.Fix(200,0,.002,2,1);assertTrue(Double.isInfinite(a.score(s)));
+            random.nextBytes(bytes);
+            SceneTracker.Frame newFrame=t.update(bytes,w,h,2000,260,null,true,true,0);
+            Revisit.Patch b=revisit.describe(t.previous,newFrame,s);assertNotNull(b);
+            assertTrue(Revisit.align(a,b).isEmpty());
+        }finally{t.reset();}
+    }
     @Test public void trackedTextureRequiresRealCorrespondencesAndPose(){
         assertTrue(OpenCVLoader.initLocal());
         SceneTracker t=new SceneTracker();

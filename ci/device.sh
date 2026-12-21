@@ -44,3 +44,11 @@ adb shell am force-stop cn.roadlens.surface
 timeout 210 adb shell am instrument -w -r cn.roadlens.surface.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/result.txt
 adb logcat -d -s RoadLensCheck:I RoadLens:I Surfaces:I AndroidRuntime:E | tee device-results/measurements.txt
 grep -q 'OK (.* test' device-results/result.txt
+
+# Only the instrumentation fixture in the disposable AVD. Nothing from a user's device.
+mkdir -p "$RUNNER_TEMP/phone-roundtrip"
+adb exec-out run-as cn.roadlens.surface tar -cf - -C cache/studio-fixture . | tar -xf - -C "$RUNNER_TEMP/phone-roundtrip"
+python3 tools/verify_export.py "$RUNNER_TEMP/phone-roundtrip"
+python3 -m venv "$RUNNER_TEMP/glb-env"
+"$RUNNER_TEMP/glb-env/bin/python" -m pip -q install -r tools/requirements.txt
+"$RUNNER_TEMP/glb-env/bin/python" tools/roundtrip.py "$RUNNER_TEMP/phone-roundtrip"

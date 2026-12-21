@@ -27,6 +27,7 @@ final class CampusMap extends View {
     void locate(Sample s,boolean video){
         if(data==null)return;
         Campus m=data.map;
+        if(!m.anchored&&s.located()){m.lat=s.fix.lat;m.lon=s.fix.lon;m.anchored=true;m.minX=m.minY=-40;m.maxX=m.maxY=40;}
         position=s.located()&&m.anchored?m.point(s.fix.lat,s.fix.lon):null;
         bearing=s.headed()?s.az:Double.NaN;hit=m.match(s);
         if(position!=null&&video){

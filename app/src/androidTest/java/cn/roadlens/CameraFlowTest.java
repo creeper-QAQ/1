@@ -56,10 +56,11 @@ public class CameraFlowTest {
         assertTrue("no encoded data after retry",click(sc,"标记路段",30));
         SystemClock.sleep(6000);
     }
+    private static String fixture(){return "{\"type\":\"FeatureCollection\",\"features\":[{\"id\":\"A\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[0,0],[0.0002,0],[0.0002,0.0002],[0,0.0002],[0,0]]]}},{\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[0,-0.0001],[0.0002,-0.0001]]}}]}";}
     @Test public void mapToItineraryAndActivity()throws Exception{
         File root=Archive.dir(ctx.getFilesDir(),"projects"),project=Archive.create(root,"project","CI");
         File road=Archive.create(new File(project,"roads"),"road","test");
-        String content="{\"type\":\"FeatureCollection\",\"features\":[{\"id\":\"A\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[0,0],[0.0002,0],[0.0002,0.0002],[0,0.0002],[0,0]]]}},{\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[0,-0.0001],[0.0002,-0.0001]]}}]}";
+        String content=fixture();
         try{
             SurveyMap.install(road,new ByteArrayInputStream(content.getBytes("UTF-8")));
             SurveyMap data=SurveyMap.open(road,Archive.review(road,true).c);
@@ -82,6 +83,7 @@ public class CameraFlowTest {
         File area=Archive.dir(ctx.getCacheDir(),"androidTest-"+Archive.id());
         File project=Archive.create(area,"project","Device test");
         File road=Archive.create(new File(project,"roads"),"road","Camera");
+        SurveyMap.install(road,new ByteArrayInputStream(fixture().getBytes("UTF-8")));
         Intent intent=new Intent(ctx,CaptureActivity.class).putExtra("road",road.getAbsolutePath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try(ActivityScenario<CaptureActivity> sc=ActivityScenario.launch(intent)){
             record(sc,"开始录制");
@@ -157,6 +159,9 @@ public class CameraFlowTest {
         }
         assertEquals(2,mp4);
         Log.i("RoadLensCheck","readback OK files="+e.files.size()+" bytes="+e.bytes);
+        File demo=new File(ctx.getCacheDir(),"studio-fixture");
+        if(demo.isDirectory())Archive.remove(demo);
+        assertTrue(new File(out,name).renameTo(demo));
         Archive.remove(area);
     }
 }

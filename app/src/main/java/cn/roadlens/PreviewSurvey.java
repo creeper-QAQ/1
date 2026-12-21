@@ -1,6 +1,7 @@
 package cn.roadlens;
 
 import android.graphics.*;
+import java.io.File;
 import android.util.*;
 import android.hardware.camera2.*;
 import android.view.*;
@@ -16,6 +17,10 @@ final class PreviewSurvey {
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     volatile boolean busy,disabled;
     SceneTracker tracker;
+    final Revisit history=new Revisit();
+    boolean loadedHistory,historyDisabled;
+    int mode;
+    File road;
     Take previous;
     long sampled,lastStamp;
     volatile float focal;
@@ -37,7 +42,7 @@ final class PreviewSurvey {
         return max(w/x,h/y)*focal;
     }
     void poll(long now,int temp,Telemetry tel,CameraCharacteristics cc,Take take,int rotation){
-        if(disabled||busy||cc==null||view.getWidth()<10||now-sampled<(temp>=2?340:145)*1000000L)return;
+        if(disabled||busy||mode==2||cc==null||view.getWidth()<10||now-sampled<(mode==1?420:temp>=2?340:170)*1000000L)return;
         if(temp>=3){overlay.offline("高温 · 暂停实景分析");return;}
         if(view.getPreviewStreamState().getValue()!=PreviewView.StreamState.STREAMING)return;
         sampled=now;
@@ -75,8 +80,14 @@ final class PreviewSurvey {
                     for(int i=0;i<y.length;i++)y[i]=gray[(i/Vision.W*h/Vision.H)*w+i%Vision.W*w/Vision.W]&255;
                     boolean good=new Vision().measure(y,0,s.turn,s.located()?s.fix.speed:Double.NaN).issue.isEmpty();
                     SceneTracker.Frame frame=tracker.update(gray,w,h,now/1000000,f,rot,good,take!=null,pin);
+                    if(!historyDisabled&&temp<2&&road!=null){
+                        try{
+                            if(!loadedHistory){history.load(road);loadedHistory=true;}
+                            history.update(tracker,frame,s,take);
+                        }catch(Exception|LinkageError err){Log.w("Surfaces","history",err);historyDisabled=true;}
+                    }
                     if(take!=null&&!take.closed)take.line("surface",frame.row(now,take.started,f));
-                    view.post(()->{if(take==null||!take.closed)overlay.accept(frame,now);});
+                    view.post(()->{if(mode!=2&&(take==null||!take.closed))overlay.accept(frame,now);});
                 }catch(RuntimeException|LinkageError|OutOfMemoryError e){failed(e);}
                 finally{b.recycle();busy=false;}
             });

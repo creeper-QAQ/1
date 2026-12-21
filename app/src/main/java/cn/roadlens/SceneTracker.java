@@ -10,7 +10,7 @@ import static java.lang.Math.*;
 final class SceneTracker {
     static final class Track {
         double x,y,depth;
-        int id,seen;
+        int id,seen; boolean history;
         long epoch=-1;
         double[] anchor;
         Track(int id,Point p){this.id=id;x=p.x;y=p.y;}
@@ -113,8 +113,9 @@ final class SceneTracker {
         for(Track p:tracks){
             if(p.seen>0)result.clear++;
             if(p.multi())result.verified++;
-            result.dots.add(new float[]{(float)p.x,(float)p.y,p.multi()?2:p.seen>0?1:0,p.id});
+            result.dots.add(new float[]{(float)p.x,(float)p.y,p.multi()?2:p.history?3:p.seen>0?1:0,p.id});
             if(!p.multi()){
+                if(p.history)continue;
                 if(p.x<w*.1||p.y<h*.12||p.x>w*.90||p.y>h*.84||p.x>w*.65&&p.y<h*.35)continue;
                 double score=(p.id==goal?200:0)+(p.seen==0?8:0)-18*hypot(p.x/w-.5,p.y/h-.5);
                 for(Track q:tracks)if(q!=p&&!q.multi()&&q.d(p)<reach)score++;

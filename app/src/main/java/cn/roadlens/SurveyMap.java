@@ -48,7 +48,7 @@ final class SurveyMap {
         File settings=new File(road,"itinerary.json");
         JSONObject cfg=settings.isFile()?Archive.obj(settings):new JSONObject();
         data.start=cfg.optInt("start",0);
-        data.fill=cfg.optBoolean("fill",c.route!=null);
+        data.fill=cfg.optBoolean("fill",c.route!=null)||Archive.takes(road).length>cfg.optInt("takeCount",0);
         data.target=cfg.optString("target","");
         for(File other:Archive.dirs(road.getParentFile())){
             boolean here=other.equals(road);
@@ -127,7 +127,7 @@ final class SurveyMap {
                 .put("directionTasks",new JSONArray(tasks.getOrDefault(e,new LinkedHashSet<>()))));
         }
         Archive.save(new File(road,"itinerary.json"),new JSONObject().put("start",start).put("fill",fill)
-            .put("target",target).put("unreachable",plan.unreachable).put("steps",stops).put("metres",plan.metres));
+            .put("target",target).put("takeCount",Archive.takes(road).length).put("unreachable",plan.unreachable).put("steps",stops).put("metres",plan.metres));
         if(map.anchored)Archive.save(new File(road,"scene.json"),map.scene().put("confirmedReferenceFaces",new JSONArray(confirmed))
            .put("roadSource",imported&&map.roads.stream().noneMatch(e->e.id.startsWith("road/reference/"))?"map":"firstWalk"));
     }

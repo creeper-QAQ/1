@@ -48,7 +48,8 @@ final class SurfaceOverlay extends View {
         }
         for(float[] a:r.dots){
             float x=a[0]*sx,y=a[1]*sy;
-            if(a[2]==2){style(0xff5affac,0);c.drawCircle(x,y,2*d,p);}
+            if(a[2]==3){style(0xffe0a6ff,1.6f);c.drawCircle(x,y,4.1f*d,p);}
+            else if(a[2]==2){style(0xff5affac,0);c.drawCircle(x,y,2*d,p);}
             else{
                 style(a[2]==0?0x38ff8c2a:0x2730cfff,0);c.drawCircle(x,y,6*d,p);
                 style(a[2]==0?0xfffeb24d:0xff85ebff,1.2f);c.drawCircle(x,y,2.4f*d,p);
