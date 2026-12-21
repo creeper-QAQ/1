@@ -14,6 +14,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tools/test_verify_export.py -v
+      - run: python3 tools/test_osm.py -v
       - name: Check scene builder and interactive review
         run: |
           sudo apt-get update -qq
