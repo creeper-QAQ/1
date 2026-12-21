@@ -7,9 +7,14 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
-    <application android:label="沿途 · 实景" android:theme="@style/RoadTheme"
+    <uses-feature android:name="android.hardware.camera.ar" android:required="false"/>
+    <queries><package android:name="com.google.ar.core"/></queries>
+    <application android:label="沿途 · 空间" android:theme="@style/RoadTheme"
         android:icon="@drawable/ic_road" android:allowBackup="false"
         android:supportsRtl="true" android:usesCleartextTraffic="false">
+        <meta-data android:name="com.google.ar.core" android:value="optional"/>
+        <activity android:name=".SpaceActivity" android:screenOrientation="locked" android:exported="false"/>
+        <activity android:name=".SpaceReviewActivity" android:screenOrientation="locked" android:exported="false"/>
         <activity android:name=".CaptureActivity" android:exported="false"
             android:screenOrientation="locked"/>
         <activity android:name=".MainActivity" android:exported="true">

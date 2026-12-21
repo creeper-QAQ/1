@@ -35,19 +35,19 @@ done
 timeout 10 adb shell getprop sys.boot_completed | grep -q 1 || { echo "AVD failed to boot"; exit 1; }
 adb shell getprop ro.build.fingerprint
 adb shell input keyevent 82
-timeout 45 adb install -r dist/RoadLens-0.2.0.apk
+timeout 45 adb install -r dist/RoadLens-0.3.0.apk
 timeout 45 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-timeout 45 adb shell am start -W -n cn.roadlens.surface/cn.roadlens.MainActivity
+timeout 45 adb shell am start -W -n cn.roadlens.space/cn.roadlens.MainActivity
 sleep 3
 adb exec-out screencap -p > device-results/home.png
-adb shell am force-stop cn.roadlens.surface
-timeout 210 adb shell am instrument -w -r cn.roadlens.surface.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/result.txt
+adb shell am force-stop cn.roadlens.space
+timeout 210 adb shell am instrument -w -r cn.roadlens.space.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/result.txt
 adb logcat -d -s RoadLensCheck:I RoadLens:I Surfaces:I AndroidRuntime:E | tee device-results/measurements.txt
 grep -q 'OK (.* test' device-results/result.txt
 
 # Only the instrumentation fixture in the disposable AVD. Nothing from a user's device.
 mkdir -p "$RUNNER_TEMP/phone-roundtrip"
-adb exec-out run-as cn.roadlens.surface tar -cf - -C cache/studio-fixture . | tar -xf - -C "$RUNNER_TEMP/phone-roundtrip"
+adb exec-out run-as cn.roadlens.space tar -cf - -C cache/studio-fixture . | tar -xf - -C "$RUNNER_TEMP/phone-roundtrip"
 python3 tools/verify_export.py "$RUNNER_TEMP/phone-roundtrip"
 python3 -m venv "$RUNNER_TEMP/glb-env"
 "$RUNNER_TEMP/glb-env/bin/python" -m pip -q install -r tools/requirements.txt
