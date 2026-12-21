@@ -108,7 +108,7 @@ final class Coverage {
                 jumps++;return false;
             }
         }
-        recent=a.fix;return true;
+        return true;
     }
     Coverage(Route r,int mask,Set<String> waive){
         this.route=r;this.mask=mask;
@@ -129,6 +129,7 @@ final class Coverage {
             if(p!=null)unknown(p.index,a);
             return;
         }
+        recent=a.fix; // off-route and ambiguous fixes must not poison subsequent valid positions
         int i=p.index;
         if(nearby[i]==null||nearby[i].thumb.isEmpty()&&!a.thumb.isEmpty())nearby[i]=a;
         if(!a.headed()){noHeading++;unknown(i,a);return;}
