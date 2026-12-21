@@ -2,6 +2,9 @@
 
 | 项目 | 版本与用途 | 许可或说明 |
 | --- | --- | --- |
+| OpenCV Android | 4.12.0，取景特征与回访匹配 | [OpenCV](https://github.com/opencv/opencv) · Apache-2.0，APK 含原生库 |
+| 桌面 Python | Pillow、NumPy、Tk，版本范围在 tools/requirements.txt | [Pillow](https://github.com/python-pillow/Pillow) 与 [NumPy](https://github.com/numpy/numpy) 按上游各自许可安装 |
+| glTF Validator | 2.0.0-dev.3.10，仅 CI 测试 | [Khronos](https://github.com/KhronosGroup/glTF-Validator) |
 | AndroidX CameraX | camera-camera2、camera-video、camera-view、camera-lifecycle 1.4.2，视频、预览、帧分析、相机结果 | [AndroidX](https://github.com/androidx/androidx) · Apache-2.0 |
 | AndroidX Activity | 1.9.3，生命周期和返回事件 | Apache-2.0 |
 | AndroidX DocumentFile | 1.1.0，系统目录导出 | Apache-2.0 |
@@ -13,4 +16,4 @@
 
 应用带有 [AndroidX 声明](../app/src/main/assets/NOTICE.txt) 与 [Apache-2.0 文本](../app/src/main/assets/Apache-2.0.txt)。列出的是直接依赖，完整解析树可运行 `gradlew.bat :app:dependencies --configuration debugRuntimeClasspath`。工具链和第三方依赖各自保留其原有许可。
 
-未复制 OpenCamera Sensors、MARS Logger、OpenVINS 或 OpenCV 代码到应用。上游编译基线在独立 runner 内运行。此目录的第三方声明不代表对新增应用源码授予某种开源许可。
+未复制 OpenCamera Sensors、MARS Logger、OpenVINS 的源码到应用。OpenCV 使用 Maven 上游二进制包。上游编译基线在独立 runner 内运行。此目录的第三方声明不代表对新增应用源码授予某种开源许可。

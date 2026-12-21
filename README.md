@@ -1,18 +1,32 @@
-# 沿途采集 · RoadLens 0.1.0
+# 沿途 · 实景　RoadLens 0.2.0
 
-一款离线 Android 道路视频采集工具。拍完一条路，可以查到当前哪些方向缺少可用画面，回到同一条路补拍，再比较前后证据。目标是采集可供电脑处理的素材。它无法给出实际三维表面覆盖率，也没有校园重建精度数据。
+为日常步行采集视频、查看取景证据、安排补拍，并把实拍参考按建筑立面整理到本地电脑。可单独用于手机录制，也可把确认后的图像校正为基本色贴图，装配可在 Blender 中查看的 GLB 场景。
 
-## 安装与下载
+[RoadLens-0.2.0.apk](https://github.com/creeper-QAQ/1/actions/runs/50839944282/artifacts/17453079606) · [签名、清单、JVM 结果包](https://github.com/creeper-QAQ/1/actions/runs/50839944282/artifacts/17454992229) · [模拟器日志](https://github.com/creeper-QAQ/1/actions/runs/50839944282/artifacts/17455222272) · [Android 构建](https://github.com/creeper-QAQ/1/actions/runs/50839944282)
 
-[RoadLens-0.1.0.apk](https://github.com/creeper-QAQ/1/actions/runs/50767887549/artifacts/17422673000) · [签名、清单及测试结果包](https://github.com/creeper-QAQ/1/actions/runs/50767887549/artifacts/17421974519) · [构建日志](https://github.com/creeper-QAQ/1/actions/runs/50767887549)
+**[底图导入、补拍和桌面操作指南](docs/STUDIO.md)　[测试报告](docs/TEST_REPORT.md)　[已知问题](docs/KNOWN_ISSUES.md)**
 
-Android 11 模拟器 2 项通过，真机待验证。下载时请在浏览器登录 GitHub，再点上方 APK 链接。制品预计保留至 2027-03-21，以 GitHub 实际状态为准。
+## 安装与第一段拍摄
 
-SHA-256 为 `df8c09234121515177ee52bf1b4def3646d8befb8709f3513a278ef2f4443758`。
+- 测试版，Android 8.0 起，支持 arm64-v8a 和 x86_64。调试签名，应用标识 cn.roadlens.surface。可与 0.1 版并存，项目分开。新构建的调试签名可能变化，请先导出并核对数据再卸载。不能将导出包恢复为可编辑项目。
+- 在浏览器登录 GitHub 后下载制品，保留期以 GitHub 记录为准。文件为 86,308,198 字节。SHA-256 为 `e18f59f48ab87c8c2386d41ffb968de8e4ac3ad9c4acf9226974401a282712a7`。
+- 第一次可点「快速开拍」测试录制，或点「从地图开始」选择已整理的校园 GeoJSON。快速开拍每次创建新项目。次日请回到原有项目继续，保持对象和方向记录连续。
+- 应用没有联网、录音或后台定位权限。默认后摄和无声 MP4，请求 1080p、30 fps，实际档位和帧率看录像记录。建议仅在使用时允许精确位置。无定位也可录像、标记时间和人工归档。模拟器上的帧率很低，目标手机的连续录像与跟踪仍需实测。
+- 点击左上角「实景」可降频或暂停跟踪。光球会指向还缺不同视角的实际纹理点。定位、姿态、帧率或纹理不可靠时可能没有绿色标记。图层只显示在屏幕上，原片不带标记。
 
-最低 Android 8.0。下载 APK 后，使用系统文件管理器打开并按系统提示安装。首次拍摄需要相机权限，建议授予使用期间精确位置并在室外开启系统定位。没有精确位置仍可录制并留时间标记。应用无网络权限，使用默认后摄，默认 1080p、30 fps 请求，静音录制。模拟器两段录像只有约 3 fps，实际设备的 1080p 和 4K 稳定性仍要现场验证。已知限制见[问题清单](docs/KNOWN_ISSUES.md)。
+| 实景反馈 | 如何理解 |
+| --- | --- |
+| 橙点和光球 | 有纹理可瞄准，仍需补充清晰画面或第二视角。可点选局部目标 |
+| 蓝点 | 录制期间的清晰预览参考，可沿路换角度。成片还需独立复核 |
+| 绿点与小三角 | 局部特征通过多视角几何筛选。仅表示稀疏证据，三角内部是插值 |
+| 紫圈 | 匹配过往局部特征，仍有误匹配可能 |
+| 空白 | 未知，不能据此判定漏扫或已完成 |
 
-**这是现场测试版。** 目前 CI 使用临时调试签名，下一次构建可能无法覆盖安装。请保留本次 APK，卸载前导出影像和数据。不能从导出包恢复为可编辑项目。
+## 路线与参考图库
+
+导入步行线、带 ID 的建筑轮廓和可选设施点后，在地图上设起点。「首次遍历」沿路网排顺序。「规划补拍」综合分散的清晰样本、方向矩阵和未确认立面。地图仅作现场参考。树、车辆、围栏和临时封路会影响可见性与通行。
+
+结束拍摄后从可读原片选帧，每段最多 10 张。参考图库会标出候选和疑点。人工确认类别、立面或原型后，导出结构化数据和建模 JPG。Windows 解压仓库后双击 `tools/Start-Studio.cmd`，选导出根目录，手动点四角校正，再装配 GLB。AI 修订图可另行关联，来源单列。软件没有内置生成模型。
 
 ## 试拍一条路
 
@@ -40,7 +54,7 @@ Android Studio 打开仓库根目录，使用 JDK 17、SDK Platform 35 和 Andro
 .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
 ```
 
-输出在 `app/build/outputs/apk/debug/app-debug.apk`。Linux 可用 `./gradlew :app:testDebugUnitTest :app:assembleDebug`。摄像头仪器测试使用独立测试目录，运行前请关闭其他相机应用。连接专用测试设备后执行 `./gradlew connectedDebugAndroidTest`。PC 校验工具测试使用 `python tools/test_verify_export.py`。本机复现构建与运行结果请分别记录。
+输出在 `app/build/outputs/apk/debug/app-debug.apk`。Linux 可用 `./gradlew :app:testDebugUnitTest :app:assembleDebug`。摄像头仪器测试使用独立测试目录，运行前请关闭其他相机应用。连接专用测试设备后执行 `./gradlew connectedDebugAndroidTest`。PC 校验可运行 `python tools/test_verify_export.py`、`python tools/test_osm.py`、`python tools/test_scene.py`。桌面场景测试依赖见 tools/requirements.txt。本机复现构建与运行结果请分别记录。
 
 ## 实现与验证
 
