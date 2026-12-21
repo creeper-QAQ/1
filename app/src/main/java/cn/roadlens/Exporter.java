@@ -85,6 +85,13 @@ final class Exporter {
             name.endsWith(".json")?"application/json":name.endsWith(".csv")?"text/csv":"text/markdown";
         DocumentFile file=parent.createFile(mime,name);
         if(file==null)throw new IOException("无法新建文件 "+name);
+        // Some DocumentFile implementations append an extension even when supplied.
+        // Work in a new output directory, normalize before writing, and use the new Uri.
+        String actual=file.getName();
+        if(!name.equals(actual)){
+            if(!file.renameTo(name)||!name.equals(file.getName()))
+                throw new IOException("目标目录改写文件名 "+name+" → "+actual+"，请改选本机目录");
+        }
         return file;
     }
     String run(DocumentFile destination)throws Exception{

@@ -114,6 +114,10 @@ public class CameraFlowTest {
         int mp4=0;
         for(int i=0;i<e.files.size();i++){
             JSONObject f=manifest.getJSONArray("files").getJSONObject(i);
+            File exported=new File(new File(out,name),f.getString("path"));
+            assertTrue("wrong exported path "+exported,exported.isFile());
+            assertEquals(exported.getName(),f.getString("savedName"));
+            assertEquals(exported.length(),f.getLong("bytes"));
             if(f.getString("path").endsWith(".mp4")&&f.optLong("bytes")>0)mp4++;
         }
         assertEquals(2,mp4);

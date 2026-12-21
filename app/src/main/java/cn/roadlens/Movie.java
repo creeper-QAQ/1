@@ -41,6 +41,7 @@ final class Movie {
             if(readable)j.put("firstPtsUs",start).put("lastPtsUs",end).put("avgFps",(n-1)*1e6/(end-start));
         }catch(Exception e){j.put("inspectError",e.toString());}
         finally{ex.release();}
+        if(readable&&j.optDouble("avgFps")<15)reason+=" · 实际帧率偏低，请回放检查或降低画质";
         j.put("frames",n).put("bytes",video.length()).put("readable",readable).put("finalized",true)
           .put("status",readable?reason:"封装或读取异常，保留原文件 · "+reason);
         Archive.save(meta,j);

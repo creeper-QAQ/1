@@ -18,6 +18,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Assemble, test and verify archive
         if: hashFiles('gradlew') != ''
         run: bash ci/build.sh
