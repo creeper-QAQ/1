@@ -53,8 +53,8 @@ public class CameraFlowTest {
         // Without a precise fix, the app asks for a second tap. No test location is supplied.
         SystemClock.sleep(350);
         click(sc,label,1);
-        SystemClock.sleep(6500);
-        assertTrue("no actual Start event",click(sc,"标记路段",5));
+        assertTrue("no encoded data after retry",click(sc,"标记路段",30));
+        SystemClock.sleep(6000);
     }
     @Test public void launchAndShowProjectHome(){
         try(ActivityScenario<MainActivity> sc=ActivityScenario.launch(MainActivity.class)){
@@ -73,17 +73,23 @@ public class CameraFlowTest {
             assertTrue("stop",click(sc,"结束",6));
             for(int i=0;i<100;i++){
                 File[] dirs=Archive.takes(road);
-                if(dirs.length==2&&Movie.active.isEmpty()&&Archive.obj(new File(dirs[1],"session.json")).optBoolean("finalized"))break;
+                if(dirs.length>=2&&Movie.active.isEmpty()&&Archive.obj(new File(dirs[dirs.length-1],"session.json")).optBoolean("finalized"))break;
                 SystemClock.sleep(250);
             }
         }
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
-        File[] dirs=Archive.takes(road);assertEquals(2,dirs.length);
+        File[] dirs=Archive.takes(road);assertTrue(dirs.length==2||dirs.length==3);
+        int successful=0,failed=0;
         for(File dir:dirs){
             JSONObject j=Archive.obj(new File(dir,"session.json"));
             JSONObject diagnostics=Archive.obj(new File(dir,"diagnostics.json"));
             Log.i("RoadLensCheck","session="+j+" diagnostics="+diagnostics);
-            assertTrue(j.toString(),Archive.usable(dir,j));
+            if(!Archive.usable(dir,j)){
+                // An automatic compatibility retry may retain one initial empty diagnostic take.
+                assertTrue(j.toString(),successful==0&&++failed==1&&j.optLong("frames")==0);
+                continue;
+            }
+            successful++;
             assertTrue("no analysis samples",diagnostics.optInt("samples")>=2);
             assertTrue("no camera metadata",diagnostics.optInt("cameraResults")>0);
             assertTrue(Archive.read(new File(dir,"marks.csv")).split("\n").length>=2);
@@ -94,7 +100,9 @@ public class CameraFlowTest {
                 Bitmap frame=mmr.getFrameAtTime(0);assertNotNull(frame);frame.recycle();
             }finally{mmr.release();}
         }
+        assertEquals("require two real decodable MP4 takes",2,successful);
         Archive.Review report=Archive.review(road,true);
+        assertEquals(failed,report.broken);
         assertEquals(2,report.activeTakes);assertTrue(report.c.total>=4);
         assertEquals("no GNSS route injected",0,report.c.denominator());
         File out=Archive.dir(area,"export");Exporter e=new Exporter(ctx.getContentResolver(),(f,a,b)->{});
@@ -106,7 +114,7 @@ public class CameraFlowTest {
         int mp4=0;
         for(int i=0;i<e.files.size();i++){
             JSONObject f=manifest.getJSONArray("files").getJSONObject(i);
-            if(f.getString("path").endsWith(".mp4"))mp4++;
+            if(f.getString("path").endsWith(".mp4")&&f.optLong("bytes")>0)mp4++;
         }
         assertEquals(2,mp4);
         Log.i("RoadLensCheck","readback OK files="+e.files.size()+" bytes="+e.bytes);

@@ -59,6 +59,8 @@ public final class CaptureActivity extends ComponentActivity {
     private double approxBearing=Double.NaN;
     private String currentMode="";
     private int wanted=-1,first=-1,last=-1;
+    private long encodedBytes, lastWrite;
+    private boolean retryPending, compatible, autoRestart, background;
 
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
@@ -183,10 +185,12 @@ public final class CaptureActivity extends ComponentActivity {
         if(recording!=null||take!=null||!ready||stopping||preparing)return;
         if(road.getUsableSpace()<270L*1024*1024){ui.say("可用空间不足 270 MB，请先清理");return;}
         if(level>=4){ui.say("系统报告温度过高，请先降温");return;}
-        if(!telemetry.sample(Take.now()).located()&&(confirmTime==0||Take.now()-confirmTime>5000000000L)){
+        if(!autoRestart&&!telemetry.sample(Take.now()).located()&&(confirmTime==0||Take.now()-confirmTime>5000000000L)){
             confirmTime=Take.now();hint.setText("定位不稳，5 秒内再点一次可仅按时间记录");return;
         }
-        preparing=true;enable(false);shutter.setText("正在启动");done.setText("结束");
+        if(background)return;
+        autoRestart=false;retryPending=false;encodedBytes=0;lastWrite=0;
+        preparing=true;enable(false);marker.setEnabled(false);shutter.setText("正在启动");done.setText("结束");
         leaving=false;shouldPause=false;initial=null;approxBearing=Double.NaN;lastRead=0;lastResult=0;
         lastWarning="";candidate="";repeatWarning=0;reason="";observedMask=0;inactiveSince=0;startedRequest=Take.now();
         try {
@@ -196,13 +200,28 @@ public final class CaptureActivity extends ComponentActivity {
                 if(event instanceof VideoRecordEvent.Start){
                     try{
                         a.begin();started=true;preparing=false;telemetry.take=a;
-                        shutter.setText("暂停封段");marker.setText("标记路段");enable(!stopping);
-                        hint.setText("沿路慢走，留意脚下");
+                        shutter.setText("等待编码");marker.setText("标记路段");enable(false);
+                        hint.setText("确认视频写入前请停留在起点");
                     }catch(Exception e){end(false,"时间记录写入失败");}
+                }else if(event instanceof VideoRecordEvent.Status){
+                    long bytes=event.getRecordingStats().getNumBytesRecorded();
+                    if(bytes>encodedBytes&&!stopping){
+                        lastWrite=Take.now();
+                        if(encodedBytes==0){
+                            shutter.setText("暂停封段");marker.setEnabled(true);enable(true);
+                            hint.setText("视频已开始写入，沿路慢走");
+                        }
+                        encodedBytes=bytes;
+                    }
                 }else if(event instanceof VideoRecordEvent.Finalize){
                     VideoRecordEvent.Finalize fin=(VideoRecordEvent.Finalize)event;
                     String error=fin.hasError()?"录制异常 "+fin.getError():"";
                     if(!error.isEmpty())reason=error;
+                    if(fin.getError()==VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA&&!stopping&&!compatible&&!background){
+                        retryPending=true;shouldPause=true;
+                    }
+                    Log.i("RoadLens","Finalize "+fin.getError()+" "+currentMode+" fallback="+fallback+
+                        " bytes="+fin.getRecordingStats().getNumBytesRecorded());
                     seal(a,fin.getCause()==null?"":fin.getCause().toString());
                 }
             });
@@ -213,7 +232,7 @@ public final class CaptureActivity extends ComponentActivity {
         }
     }
     void end(boolean pause,String why){
-        if(stopping){if(!pause)leaving=true;return;}
+        if(stopping){if(!pause){leaving=true;retryPending=false;}return;}
         if(recording==null){finish();return;}
         stopping=true;shouldPause=pause;leaving=!pause;reason=why;
         enable(false);shutter.setText("正在保存");hint.setText("正在封装原片，请稍候");
@@ -231,10 +250,21 @@ public final class CaptureActivity extends ComponentActivity {
                 runOnUiThread(()->{
                     if(isDestroyed())return;
                     recorded=true;baseline=revised;setResult(RESULT_OK);stopping=false;
+                    if(retryPending&&!readable&&!leaving&&!background&&!compatible){
+                        // Keep the failed take, with no coverage credit. Retry once using two streams.
+                        compatible=true;ready=false;retryPending=false;
+                        try{
+                            provider.unbindAll();fps=0;
+                            try{bind("HD",true);}catch(Exception ex){provider.unbindAll();bind("SD",true);}
+                            ui.say("上一段没有视频数据，已保留诊断。正在兼容模式重试，请返回起点。");
+                            hint.setText("兼容模式重试 · 请重新拍摄刚才的路段");
+                            autoRestart=true;begin();return;
+                        }catch(Exception e){fail("兼容模式启动失败",e);return;}
+                    }
                     if(!readable||message.contains("异常"))ui.say("录像需检查 · "+message);
                     if(leaving||!shouldPause){finish();return;}
                     shutter.setText("继续录制");done.setText("完成");enable(true);
-                    hint.setText("上一段已保存，继续将追加新片段");quality.setText(revised.summary());
+                    hint.setText(readable?"上一段已保存，继续将追加新片段":"上一段无可读视频，已保留诊断，请重拍");quality.setText(revised.summary());
                 });
             }catch(Exception e){
                 Log.e("RoadLens","finalize",e);
@@ -297,7 +327,7 @@ public final class CaptureActivity extends ComponentActivity {
                 Double.isFinite(s.turn)?Math.round(s.turn)+"°/s":"转速未知"));
             String warning=r.warning();
             if(warning.isEmpty())warning=guide(s);
-            suggest(warning);
+            if(encodedBytes>0)suggest(warning);
         });
     }
     String guide(Sample s){
@@ -376,8 +406,17 @@ public final class CaptureActivity extends ComponentActivity {
                 timer.setText((recorded?"已暂停 · ":"可用 ")+Archive.bytes(road.getUsableSpace()));return;
             }
             long seconds=(t-a.started)/1000000000L;
-            timer.setText(String.format(Locale.CHINA,"● %02d:%02d  ·  %d 样本%s",seconds/60,seconds%60,a.count,
-               level>=2?"  降频":road.getUsableSpace()<600L*1024*1024?"  存储偏低":""));
+            if(encodedBytes==0){
+                timer.setText("等待视频写入 · "+seconds+" 秒");
+                if(t-a.started>5500000000L){
+                    retryPending=!compatible;
+                    end(retryPending,"未收到有效视频数据");return;
+                }
+            }else{
+                timer.setText(String.format(Locale.CHINA,"● %02d:%02d  ·  %s  ·  %d 样本%s",seconds/60,seconds%60,
+                    Archive.bytes(encodedBytes),a.count,level>=2?"  降频":road.getUsableSpace()<600L*1024*1024?"  存储偏低":""));
+                if(t-lastWrite>6000000000L){end(false,"视频写入停滞，请检查原片");return;}
+            }
             if(fallback)try{previewSample(a,t);}catch(Exception e){quality.setText("预览取样异常");}
             if(t-Math.max(lastResult,a.started)>2500000000L){
                 quality.setText("画质未知 · 未收到分析帧");hint.setText("请检查取景或降低分辨率，录像仍在保存");lastWarning="";
@@ -385,6 +424,7 @@ public final class CaptureActivity extends ComponentActivity {
         }
     };
     @Override protected void onStop(){
+        background=true;retryPending=false;leaving=true;
         if(recording!=null)end(false,"应用进入后台，已请求封段");
         else if(!stopping&&!isFinishing())finish();
         super.onStop();

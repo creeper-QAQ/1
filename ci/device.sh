@@ -17,12 +17,12 @@ test -f "$ANDROID_AVD_HOME/roadlens.avd/config.ini"
 printf 'avd.ini.encoding=UTF-8\npath=%s/roadlens.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/roadlens.ini"
 emulator -list-avds | tee device-results/profiles.txt
 grep -q '^roadlens$' device-results/profiles.txt
-emulator @roadlens -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back virtualscene -camera-front none -memory 3072 -cores 2 > device-results/emulator.log 2>&1 &
+emulator @roadlens -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back emulated -camera-front none -memory 3072 -cores 2 > device-results/emulator.log 2>&1 &
 emu=$!
 cleanup() {
   tail -n 25 device-results/emulator.log
   timeout 10 adb logcat -d -t 2500 > device-results/logcat.txt || true
-  grep -E 'RoadLens|AndroidRuntime|FATAL EXCEPTION|ANR in' device-results/logcat.txt | tail -n 70 || true
+  grep -E 'RoadLens|AndroidRuntime|FATAL EXCEPTION|ANR in|Recorder|MediaCodec|CameraDevice|VideoEncoder|VideoCapture' device-results/logcat.txt | tail -n 70 || true
   timeout 5 adb emu kill || true
 }
 trap cleanup EXIT
@@ -42,5 +42,5 @@ sleep 3
 adb exec-out screencap -p > device-results/home.png
 adb shell am force-stop cn.roadlens
 timeout 150 adb shell am instrument -w -r cn.roadlens.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/result.txt
-adb logcat -d -s RoadLensCheck:I RoadLens:W AndroidRuntime:E | tee device-results/measurements.txt
+adb logcat -d -s RoadLensCheck:I RoadLens:I Recorder:D VideoCapture:D AndroidRuntime:E | tee device-results/measurements.txt
 grep -q 'OK (.* test' device-results/result.txt
