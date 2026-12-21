@@ -1,0 +1,458 @@
+package cn.roadlens;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.*;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
+import androidx.documentfile.provider.DocumentFile;
+import org.json.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+import static cn.roadlens.Ui.*;
+
+public final class MainActivity extends ComponentActivity {
+    static final int RECORD=41,TREE=42,ONE=43,PERMS=44;
+    final ExecutorService worker=Executors.newSingleThreadExecutor();
+    Ui u;
+    File root,road,single;
+    JSONObject settings;
+    Archive.Review review;
+    Coverage c;
+    Set<String> waived;
+    String page="home",query="";
+    LinearLayout body;
+    AlertDialog wait;
+    ProgressBar progress;
+    TextView progressText;
+    boolean busy;
+    boolean[] options={true,true,true};
+    Exporter plan;
+    Intent pending;
+    interface Work {void run()throws Exception;}
+    void safe(Work w){
+        try{w.run();}catch(Exception e){error(e);}
+    }
+    void error(Throwable e){
+        android.util.Log.e("RoadLens","failed",e);
+        if(isFinishing()||isDestroyed())return;
+        new AlertDialog.Builder(this).setTitle("操作未完成").setMessage(e.getMessage()==null?e.toString():e.getMessage())
+            .setPositiveButton("知道了",null).show();
+    }
+    @Override protected void onCreate(Bundle state){
+        super.onCreate(state);u=new Ui(this);
+        getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){
+            @Override public void handleOnBackPressed(){
+                if(busy)return;
+                if(page.equals("home"))finish();
+                else if(page.equals("road"))home();
+                else show("road");
+            }
+        });
+        safe(()->{
+            root=Archive.dir(getFilesDir(),"projects");
+            if(state!=null){
+                String last=state.getString("last","");
+                if(!last.isEmpty()&&new File(last).isDirectory())road=new File(last);
+                String file=state.getString("single","");if(!file.isEmpty())single=new File(file);
+                if(state.getBooleanArray("options")!=null)options=state.getBooleanArray("options");
+            }
+            if(road!=null)load("road");else home();
+        });
+    }
+    @Override protected void onSaveInstanceState(Bundle b){
+        super.onSaveInstanceState(b);if(road!=null)b.putString("last",road.getAbsolutePath());
+        if(single!=null)b.putString("single",single.getAbsolutePath());b.putBooleanArray("options",options);
+    }
+    @Override protected void onDestroy(){
+        if(wait!=null)wait.dismiss();worker.shutdown();super.onDestroy();
+    }
+    void async(String title,Work w,Runnable success){
+        if(busy)return;busy=true;
+        LinearLayout p=u.col();p.setPadding(u.dp(24),u.dp(14),u.dp(24),u.dp(20));
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);
+        u.add(p,progress,6);progressText=u.info(p,"请稍候");
+        wait=new AlertDialog.Builder(this).setTitle(title).setView(p).setCancelable(false).show();
+        worker.execute(()->{
+            try{w.run();runOnUiThread(()->{if(settle())safe(success::run);});}
+            catch(Exception e){runOnUiThread(()->{if(settle())error(e);});}
+        });
+    }
+    boolean settle(){busy=false;if(isDestroyed()||isFinishing())return false;if(wait!=null)wait.dismiss();return true;}
+    void beginPage(String id,String eyebrow,String heading){
+        page=id;
+        LinearLayout shell=u.col();shell.setBackgroundColor(INK);
+        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(PAPER);scroll.setFillViewport(true);
+        body=u.col();body.setPadding(u.dp(17),u.dp(16),u.dp(17),u.dp(32));scroll.addView(body);
+        shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(shell);u.inset(shell);
+        LinearLayout nav=u.row();u.add(body,nav,0);
+        if(!id.equals("home"))nav.addView(u.light("‹ 返回",()->{if(id.equals("road"))home();else show("road");}),
+          new LinearLayout.LayoutParams(u.dp(72),u.dp(46)));
+        u.flex(nav,u.txt("  "+eyebrow,14,GREEN,true));
+        u.add(body,u.txt(heading,29,INK,true),14);
+    }
+    void row(LinearLayout parent,Button... buttons){LinearLayout r=u.row();for(Button b:buttons)u.flex(r,b);u.add(parent,r,9);}
+    LinearLayout form(){LinearLayout p=u.col();p.setPadding(u.dp(20),u.dp(6),u.dp(20),u.dp(16));return p;}
+    void dialog(String title,LinearLayout fields,String ok,Work action){
+        ScrollView scroll=new ScrollView(this);scroll.addView(fields);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle(title).setView(scroll)
+            .setPositiveButton(ok,null).setNegativeButton("取消",null).show();
+        d.getButton(-1).setOnClickListener(v->safe(()->{action.run();d.dismiss();}));
+    }
+    void confirm(String label,String message,Work action){
+        new AlertDialog.Builder(this).setTitle(label).setMessage(message).setNegativeButton("取消",null)
+            .setPositiveButton("确认", (d,w)->safe(action)).show();
+    }
+    String input(EditText field)throws Exception{
+        String value=field.getText().toString().trim();
+        if(value.isEmpty())throw new Exception("请填写名称");return value;
+    }
+    void home(){
+        road=null;review=null;c=null;settings=null;
+        beginPage("home","沿途采集   /   离线工作区","道路项目");
+        u.info(body,"从一条路开始。首遍单向走到终点，再按缺口补拍。");
+        row(body,u.primary("＋ 新建项目",()->name(null,"project",root)),u.light(query.isEmpty()?"搜索":"清除筛选",()->{
+            if(!query.isEmpty()){query="";home();return;}
+            LinearLayout box=form();EditText input=u.field(box,"项目或道路","");dialog("查找道路",box,"搜索",()->{query=input.getText().toString().trim();home();});
+        }));
+        File[] projects=Archive.dirs(root);
+        if(projects.length==0){
+            LinearLayout p=u.card(body);u.title(p,"第一次采集");
+            u.info(p,"01　创建项目，添加一条可通行的道路。\n\n02　等定位稳定，从同一端开始，保持画面有建筑纹理。路口分支请分别建路。\n\n03　回看缺口和参考图，从不同位置补录。");
+        }
+        for(int k=projects.length-1;k>=0;k--){
+            File project=projects[k];
+            try{
+                String n=Archive.obj(new File(project,"project.json")).getString("name");
+                File[] roads=Archive.dirs(new File(project,"roads"));
+                ArrayList<File> chosen=new ArrayList<>();
+                for(File rd:roads)if(n.contains(query)||Archive.road(rd).optString("name").contains(query))chosen.add(rd);
+                if(chosen.isEmpty()&&!n.contains(query))continue;
+                LinearLayout card=u.card(body);u.title(card,n);
+                TextView total=u.info(card,roads.length+" 条道路");
+                worker.execute(()->{long size=Archive.size(project);runOnUiThread(()->total.setText(roads.length+" 条道路  ·  "+Archive.bytes(size)));});
+                for(File rd:chosen){
+                    JSONObject cfg=Archive.road(rd);
+                    File tasks=new File(rd,"reshoot_tasks.json");
+                    String status=tasks.exists()?"待处理 "+Archive.obj(tasks).getJSONArray("open").length():"进入分析";
+                    Button b=u.button(cfg.optString("name")+"   ›\n"+Archive.takes(rd).length+" 段录像  ·  "+status,PALE,INK,()->{road=rd;load("road");});
+                    b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setPadding(u.dp(13),u.dp(11),u.dp(13),u.dp(11));u.add(card,b,9);
+                }
+                row(card,u.primary("＋ 添加道路",()->editRoad(project,null)),u.light("项目管理",()->manage(project,"project")));
+            }catch(Exception e){u.info(body,"项目读取异常 · "+e.getMessage());}
+        }
+        u.info(body,"本机保存 · 卸载会清空应用数据，请先导出原片。拍摄时遵守现场管理要求，留意行人。");
+    }
+    void name(File item,String kind,File parent){
+        safe(()->{
+            boolean create=item==null;
+            File f=create?null:new File(item,kind+".json");
+            JSONObject obj=create?new JSONObject():Archive.obj(f);
+            LinearLayout box=form();EditText e=u.field(box,"名称",obj.optString("name"));
+            dialog(create?"新建校园项目":"修改名称",box,"保存",()->{
+                String n=input(e);
+                if(create)Archive.create(parent,kind,n);
+                else Archive.save(f,obj.put("name",n));
+                if(kind.equals("project")){query="";home();}else load("takes");
+            });
+        });
+    }
+    void manage(File item,String kind){
+        boolean session=kind.equals("session");
+        new AlertDialog.Builder(this).setTitle("管理").setItems(new String[]{"改名","删除"},(d,i)->{
+            if(i==0)name(item,kind,null);else confirm("删除并移除本机文件？",
+              session?"该片段的原片、传感器和方向证据将一并删除。已锁定的道路参考线将保留。":"包含的道路、原片和记录将一并删除，无法撤销。",
+              ()->async("正在删除",()->Archive.remove(item),()->{if(session)load("takes");else home();}));
+        }).show();
+    }
+    Spinner picker(LinearLayout box,String label,String[] choices,int active){
+        u.info(box,label);Spinner s=new Spinner(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,choices);
+        s.setAdapter(adapter);s.setSelection(Math.max(0,active));s.setMinimumHeight(u.dp(46));u.add(box,s,0);return s;
+    }
+    CheckBox check(LinearLayout box,String label,boolean on){
+        CheckBox cb=new CheckBox(this);cb.setTextColor(INK);cb.setText(label);cb.setChecked(on);cb.setMinHeight(u.dp(42));box.addView(cb);return cb;
+    }
+    void editRoad(File project,File existing){
+        safe(()->{
+            JSONObject data=existing==null?new JSONObject():Archive.road(existing);
+            LinearLayout box=form();
+            EditText name=u.field(box,"道路名称",data.optString("name")),
+              start=u.field(box,"起点地标（可选）",data.optString("start")),
+              end=u.field(box,"终点地标（可选）",data.optString("end")),
+              zone=u.field(box,"可通行范围（可选）",data.optString("zone"));
+            u.info(box,"目标相对首遍起点 → 终点，返程也不翻转");
+            int mask=data.optInt("mask",Route.DEFAULT_MASK);
+            CheckBox[] dirs=new CheckBox[8];
+            for(int r=0;r<2;r++){
+                LinearLayout row=u.row();box.addView(row);
+                for(int d=r*4;d<r*4+4;d++){
+                    CheckBox b=new CheckBox(this);b.setText(Route.DIR[d]);b.setTextSize(14);b.setTextColor(INK);
+                    b.setChecked((mask&(1<<d))!=0);dirs[d]=b;u.flex(row,b);
+                }
+            }
+            String[] profiles={"FHD","UHD","HD"};
+            Spinner profile=picker(box,"目标画质 · 不支持时自动降低",new String[]{"1080p","4K","720p"},
+                Arrays.asList(profiles).indexOf(data.optString("quality","FHD")));
+            Spinner rate=picker(box,"帧率请求 · 实际以成片为准",new String[]{"30 fps","自动"},data.optInt("fps",30)==0?1:0);
+            int[] sizes={8,12,16,24};
+            Spinner scale=picker(box,"最小路段 · 重建参考线时生效",new String[]{"8 米","12 米","16 米","24 米"},
+                Arrays.binarySearch(sizes,data.optInt("cell",12)));
+            CheckBox buzz=check(box,"关键风险短震提示",data.optBoolean("vibrate",true));
+            dialog(existing==null?"添加道路":"道路与录制设置",box,"保存",()->{
+                String n=input(name);int selected=0;
+                for(int i=0;i<8;i++)if(dirs[i].isChecked())selected|=1<<i;
+                if(selected==0)throw new Exception("至少选择一个目标方向");
+                road=existing==null?Archive.create(Archive.dir(project,"roads"),"road",n):existing;
+                JSONObject j=Archive.road(road).put("name",n).put("start",start.getText().toString()).put("end",end.getText().toString())
+                    .put("zone",zone.getText().toString()).put("mask",selected).put("quality",profiles[profile.getSelectedItemPosition()])
+                    .put("fps",rate.getSelectedItemPosition()==0?30:0).put("cell",sizes[scale.getSelectedItemPosition()])
+                    .put("vibrate",buzz.isChecked());
+                Archive.save(new File(road,"road.json"),j);load("road");
+            });
+        });
+    }
+    void load(String where){
+        async("核对录像与方向证据",()->{
+            Movie.recover(road);settings=Archive.road(road);waived=Archive.waivers(settings);
+            review=Archive.review(road,true);c=review.c;
+        },()->show(where));
+    }
+    void show(String where){
+        switch(where){case "tasks":tasks();break;case "matrix":matrix();break;case "takes":takes();break;
+            case "export":exportPage();break;default:roadPage();}
+    }
+    void roadPage(){
+        beginPage("road","道路任务",settings.optString("name"));
+        String a=settings.optString("start"),b=settings.optString("end"),z=settings.optString("zone");
+        u.info(body,(a.isEmpty()?"起点":a)+" → "+(b.isEmpty()?"终点":b)+(z.isEmpty()?"":"  ·  "+z));
+        LinearLayout main=u.card(body);main.setBackground(u.box(INK,18));
+        u.add(main,u.txt(c.route==null?"参考路线待建立":("约 "+Math.round(c.route.length)+" 米　"+c.route.count+" 段　首遍正向固定"),14,LIME,true),1);
+        u.add(main,u.txt(c.summary(),19,WHITE,true),12);
+        if(!review.comparison.isEmpty())u.add(main,u.txt(review.comparison,14,LIME,false),8);
+        String directions="";for(int i=0;i<8;i++)if((c.mask&(1<<i))!=0)directions+=Route.DIR[i]+"　";
+        u.add(main,u.txt("目标　"+directions,14,WHITE,false),9);
+        u.add(main,u.button(c.route==null?"开始首遍采集":"追加录制",LIME,INK,()->capture(null,null)),16);
+        u.info(body,c.route==null?
+          "先等卫星定位稳定，再单向走一条约 30–100 米的道路。避免中途折返或在分支换路。定位不足时保留时间与原片。":
+          "每格代表一段路的一个方向。满足规则需要清晰、可匹配、来自不同位置的画面。无法据此判断三维表面是否拍全。");
+        int manual=0;for(String key:c.notPlaced.keySet())if(!waived.contains("review-"+key))manual++;
+        row(body,u.primary("补拍与复核  "+(c.tasks.size()+manual),()->show("tasks")),u.light("方向矩阵",()->show("matrix")));
+        row(body,u.light("录像记录  "+Archive.takes(road).length,()->show("takes")),u.light("导出数据",()->show("export")));
+        LinearLayout health=u.card(body);u.title(health,"采样与可信度");
+        u.info(health,"原片可读 "+review.activeTakes+" 段　异常 "+review.broken+" 段\n画质采样 "+c.total+" 帧　数据行异常 "+c.invalidRows+
+            "\n未定位或离路 "+c.offRoad+"　路口歧义 "+c.ambiguous+"\n方向存疑 "+c.noHeading+"　重复帧不增加有效位置");
+        if(c.route!=null)u.info(health,"参考线只覆盖首遍可靠定位的范围，路外、首尾缺失部分不会自动推算。若方向有误，可从录像记录重新选定参考线。");
+        if(review.broken>0)u.add(health,u.button("检查异常录像",RED,WHITE,()->show("takes")),8);
+        u.info(body,"录制偏好 "+settings.optString("quality")+" · "+(settings.optInt("fps")==0?"自动帧率":"30 fps")+" · 原始无声 MP4");
+        row(body,u.light("道路与录制设置",()->editRoad(null,road)),u.light("删除道路",()->confirm("删除整条道路？","将清除本机该道路的原片与报告，无法撤销。",()->async("清理文件",()->Archive.remove(road),this::home))));
+    }
+    void capture(Coverage.Task task,String manual){
+        Intent i=new Intent(this,CaptureActivity.class).putExtra("road",road.getAbsolutePath());
+        if(task!=null)i.putExtra("goal","补拍 · "+task.title).putExtra("dir",task.dir).putExtra("first",task.first)
+                .putExtra("last",task.last).putExtra("task",task.key());
+        if(manual!=null)i.putExtra("goal","复核补录，沿首遍正向行走").putExtra("task",manual);
+        pending=i;
+        if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED||
+           checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{Manifest.permission.CAMERA,Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},PERMS);
+        }else startActivityForResult(i,RECORD);
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] p,int[] grants){
+        super.onRequestPermissionsResult(code,p,grants);
+        if(code==PERMS&&pending!=null){
+            if(checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)startActivityForResult(pending,RECORD);
+            else u.say("相机权限未开启，可在应用权限中允许相机");
+        }
+    }
+
+    void image(LinearLayout box,Sample ref){
+        if(ref==null){u.info(box,"无相邻参考图，请结合地标核对");return;}
+        File take=new File(new File(road,"sessions"),ref.session);
+        File f=new File(new File(take,"keyframes"),ref.thumb);
+        if(f.isFile()){
+            ImageView v=new ImageView(this);v.setImageBitmap(BitmapFactory.decodeFile(f.getPath()));
+            v.setScaleType(ImageView.ScaleType.FIT_CENTER);v.setBackground(u.box(INK,10));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,u.dp(144));lp.topMargin=u.dp(10);box.addView(v,lp);
+            v.setOnClickListener(q->play(take,ref.ms));
+        }
+        u.info(box,"定位参考 · "+takeName(take)+" 约 "+ref.time()+"\n附近画面仅帮助认路，可能朝向别处。");
+        u.add(box,u.light("从附近时间回放",()->play(take,ref.ms)),7);
+    }
+    String takeName(File dir){
+        try{return Archive.obj(new File(dir,"session.json")).optString("name",dir.getName());}
+        catch(Exception e){return dir.getName();}
+    }
+    void waive(Collection<String> ids,boolean on,String next){
+        safe(()->{
+            if(on)waived.addAll(ids);else waived.removeAll(ids);
+            settings.put("waived",new JSONArray(waived));Archive.save(new File(road,"road.json"),settings);load(next);
+        });
+    }
+    void tasks(){
+        beginPage("tasks","按缺口与原因合并","补拍与复核");
+        u.info(body,"左右始终按道路起点面向终点判断。只在允许通行的范围内移动，遇到遮挡先确认现场。");
+        if(!review.comparison.isEmpty())u.info(body,review.comparison);
+        int n=0;
+        for(Coverage.Task task:c.tasks){
+            LinearLayout p=u.card(body);
+            u.add(p,u.txt("任务 "+(++n)+"　"+(task.state==Coverage.UNKNOWN?"低可信":"道路级估计"),13,GREEN,true),0);
+            u.title(p,task.title);u.info(p,task.why+"。"+Coverage.ACTION[task.state]);
+            image(p,task.ref);
+            row(p,u.primary("去补拍",()->capture(task,null)),u.light("无需采集",()->confirm("豁免这段方向？",
+                "保留现有证据，可在方向矩阵重新打开。",()->waive(task.ids,true,"tasks"))));
+        }
+        for(Sample s:c.notPlaced.values()){
+            String id="review-"+s.session;
+            if(waived.contains(id))continue;
+            n++;LinearLayout p=u.card(body);u.title(p,"?　时间复核");
+            u.info(p,"部分画面缺少可信位置、路径有歧义或没有分析帧，无法判断具体缺口。请回看地标和手工标记。");
+            image(p,s);
+            row(p,u.primary("重新采集",()->capture(null,id)),u.light("已人工核对",()->waive(Collections.singleton(id),true,"tasks")));
+        }
+        if(n==0)u.info(body,c.total==0?"先录制一段道路视频。":"当前没有待处理项，请结合原片核对实际覆盖。");
+        if(!waived.isEmpty())u.add(body,u.light("重新打开全部豁免项（"+waived.size()+" 格或记录）",()->waive(new HashSet<>(waived),false,"tasks")),12);
+    }
+    void matrix(){
+        beginPage("matrix","按单元查看证据","方向矩阵");
+        if(c.route==null){
+            u.info(body,"尚无连续可靠的参考轨迹，无法显示空间矩阵。请在录像记录中查看时间标记或选择一条已有轨迹。");
+            row(body,u.primary("查看录像记录",()->show("takes")));return;
+        }
+        u.info(body,"✓ 满足道路规则　△ 位置或视角单一　! 画质不足\n× 未见方向证据　? 未知　— 人工豁免\n点按格子查看原始证据，可横向滑动。");
+        HorizontalScrollView scroll=new HorizontalScrollView(this);LinearLayout grid=u.col();
+        scroll.addView(grid);u.add(body,scroll,15);
+        int[] bg={0xffffe1d7,0xffffdca9,0xffffefc4,0xffdbe1ea,0xffbfebcd,0xffe3e4df};
+        for(int i=-1;i<c.cells.length;i++){
+            LinearLayout r=u.row();u.add(grid,r,4);
+            TextView interval=u.txt(i<0?"起点 → 终点":c.route.interval(i,i),13,INK,true);
+            r.addView(interval,new LinearLayout.LayoutParams(u.dp(111),-2));
+            for(int d=0;d<8;d++){
+                if((c.mask&(1<<d))==0)continue;
+                if(i<0){
+                    TextView label=u.txt(Route.DIR[d],14,INK,true);label.setGravity(Gravity.CENTER);
+                    r.addView(label,new LinearLayout.LayoutParams(u.dp(60),-2));continue;
+                }
+                Coverage.Cell cell=c.cells[i][d];int state=cell.state();
+                Button b=u.button(Coverage.SIGN[state]+" "+cell.effective,bg[state],INK,()->cell(cell));
+                b.setContentDescription(c.route.interval(i,i)+" "+Route.DIR[d]+Coverage.LABEL[state]);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(u.dp(56),u.dp(51));lp.setMargins(u.dp(2),0,u.dp(2),0);r.addView(b,lp);
+            }
+        }
+        u.info(body,"格内数字为筛选后的有效样本数，位置分散程度单独判断。");
+        row(body,u.primary("查看补拍建议",this::tasks));
+    }
+    void cell(Coverage.Cell x){
+        LinearLayout box=form();
+        u.info(box,x.reason()+"\n观察 "+x.attempts+"　有效 "+x.effective+"　重复 "+x.duplicates+
+          "\n画质排除 "+x.bad+"　不确定 "+x.uncertain+"　位置跨度约 "+Math.round(x.span)+" 米");
+        u.info(box,Coverage.ACTION[x.state()]);image(box,c.ref(x));
+        for(int i=0;i<Math.min(x.keys.size(),6);i++){
+            Coverage.Evidence e=x.keys.get(i);
+            u.info(box,"有效帧 "+e.image.time()+" · 约 "+Math.round(e.s)+" 米 · 定位 ±"+Math.round(e.image.fix.accuracy)+" 米");
+        }
+        dialog(c.route.interval(x.i,x.i)+" · "+Route.DIR[x.d],box,x.waived?"重新打开":"人工豁免",
+            ()->waive(Collections.singleton(x.id),!x.waived,"matrix"));
+    }
+    void play(File dir,long time){
+        File video=new File(dir,"video.mp4");if(!video.isFile()){u.say("找不到原片");return;}
+        VideoView view=new VideoView(this);MediaController ctl=new MediaController(this);
+        view.setMediaController(ctl);ctl.setAnchorView(view);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle(takeName(dir)).setView(view).setPositiveButton("关闭",null).create();
+        d.setOnDismissListener(q->view.stopPlayback());d.show();
+        view.setOnPreparedListener(mp->{if(time>0)view.seekTo((int)Math.max(0,time-800));view.start();});
+        view.setOnErrorListener((mp,what,extra)->{u.say("无法解码此片段，请导出原文件检查");return true;});
+        view.setVideoPath(video.getAbsolutePath());
+    }
+    void takes(){
+        beginPage("takes","原片及传感器记录","录像记录");
+        u.info(body,"暂停会封装当前片段，继续时创建新批次。请保留原片。参考线一经设定，后续补拍不会自动替换。");
+        File[] fs=Archive.takes(road);
+        for(int i=fs.length-1;i>=0;i--){
+            File take=fs[i];LinearLayout p=u.card(body);
+            try{
+                JSONObject info=Archive.obj(new File(take,"session.json"));
+                u.title(p,takeName(take));
+                if(c.route!=null&&c.route.source.equals(take.getName()))u.info(p,"✓ 当前道路的参考首遍");
+                u.info(p,info.optString("status")+"  ·  "+Archive.bytes(new File(take,"video.mp4").length()));
+                if(info.optBoolean("readable"))u.info(p,info.optInt("width")+" × "+info.optInt("height")+"　"+
+                    String.format(Locale.CHINA,"%.1f fps　%d 帧",info.optDouble("avgFps"),info.optLong("frames")));
+                File diag=new File(take,"diagnostics.json");
+                if(diag.exists()){
+                    JSONObject j=Archive.obj(diag);
+                    u.info(p,"分析 "+j.optInt("samples")+" 次　相机回调 "+j.optInt("cameraResults")+" 次"+
+                        "\n最长分析耗时 "+j.optInt("maxAnalysisMs")+" ms · 时钟对齐未验证");
+                }
+                File marks=new File(take,"marks.csv");
+                if(marks.isFile())for(String line:Archive.read(marks).split("\n")){
+                    if(line.startsWith("elapsed")||line.isEmpty())continue;
+                    String[] a=line.split(",");if(a.length<3)continue;
+                    long time=Long.parseLong(a[1]);u.add(p,u.light("地标 "+a[2]+"  ·  "+(time/1000)+" 秒　回放",()->play(take,time)),4);
+                }
+                row(p,u.primary("回放",()->play(take,0)),u.light("另存原片",()->one(take)),u.light("管理",()->manage(take,"session")));
+                if(Archive.usable(take,info))u.add(p,u.light("以此段重建参考线",()->confirm("按此录像的行进方向重算？",
+                    "原片保持不变。道路左右以此段为准，原有豁免将清空。请只选单向、完整覆盖道路的片段。",()->{
+                        if(Archive.lock(road,take,settings.optInt("cell",12))==null)throw new IOException("轨迹过短、存在断点、折返或误差大，保留原参考线");
+                        settings.put("waived",new JSONArray());Archive.save(new File(road,"road.json"),settings);load("road");
+                    })),8);
+            }catch(Exception e){u.info(p,"片段数据异常 "+e.getMessage());u.add(p,u.light("另存原片",()->one(take)),6);}
+        }
+        if(fs.length==0)u.info(body,"暂无录像。");
+    }
+    void one(File take){
+        single=new File(take,"video.mp4");
+        if(!single.exists()){u.say("此段缺少原片");return;}
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+          .setType("video/mp4").putExtra(Intent.EXTRA_TITLE,"RoadLens-"+take.getName()+".mp4"),ONE);
+    }
+    void exportPage(){
+        beginPage("export","本地文件选择器","导出这条道路");
+        u.info(body,"默认包含位置和影像，请选择可信的本地目录。每次新建独立目录，原始 MP4 不会重编码。");
+        LinearLayout p=u.card(body);u.title(p,"始终包含可读报告");
+        CheckBox data=check(p,"轨迹、时间戳、传感器和方向证据",options[0]);
+        CheckBox videos=check(p,"全部原始视频",options[1]);
+        CheckBox pics=check(p,"分析参考小图（非原片抽帧）",options[2]&&options[0]);
+        pics.setEnabled(options[0]);
+        data.setOnCheckedChangeListener((v,on)->{pics.setEnabled(on);if(!on)pics.setChecked(false);});
+        u.info(body,"不勾选任何项目时只输出报告和清单。单个大视频可以从录像记录另存。导出时请保持应用在前台。");
+        row(body,u.primary("计算大小并选择目录",()->{
+            options=new boolean[]{data.isChecked(),videos.isChecked(),pics.isChecked()};
+            async("统计文件",()->{plan=exporter();plan.prepare(road,options[1],options[2],options[0]);},()->{
+                if(plan.files.isEmpty()){u.say("没有可导出的文件");return;}
+                confirm("共 "+plan.files.size()+" 个文件 · "+Archive.bytes(plan.bytes),
+                    "写入后逐个回读并校验 SHA-256。若中途失败，请重新选择目录，只有含完整清单的导出才可用于核验。",
+                    ()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),TREE));
+            });
+        }));
+    }
+    Exporter exporter(){
+        return new Exporter(getContentResolver(),(file,done,total)->runOnUiThread(()->{
+            if(progress==null||isDestroyed())return;
+            progress.setIndeterminate(false);progress.setProgress((int)(100.0*done/Math.max(1,total)));
+            progressText.setText(file+"\n"+Archive.bytes(done)+" / "+Archive.bytes(total));
+        }));
+    }
+    @Override protected void onActivityResult(int request,int result,Intent intent){
+        super.onActivityResult(request,result,intent);
+        if(request==RECORD){if(road!=null)load("road");return;}
+        if(result!=RESULT_OK||intent==null||intent.getData()==null)return;
+        Uri dest=intent.getData();String[] receipt={""};
+        if(request!=TREE&&request!=ONE)return;
+        async("导出与回读校验",()->{
+            Exporter job=exporter();
+            if(request==TREE){
+                job.prepare(road,options[1],options[2],options[0]);
+                receipt[0]=job.run(DocumentFile.fromTreeUri(this,dest))+"\n"+job.files.size()+" 个文件全部通过 SHA-256 校验";
+            }else{
+                job.bytes=single.length();receipt[0]="原片写入并校验通过\nSHA-256\n"+job.copy(single,dest);
+            }
+        },()->new AlertDialog.Builder(this).setTitle("导出完成").setMessage(receipt[0]).setPositiveButton("完成",null).show());
+    }
+}
