@@ -1,0 +1,16 @@
+# 工具链与许可
+
+| 项目 | 版本与用途 | 许可或说明 |
+| --- | --- | --- |
+| AndroidX CameraX | camera-camera2、camera-video、camera-view、camera-lifecycle 1.4.2，视频、预览、帧分析、相机结果 | [AndroidX](https://github.com/androidx/androidx) · Apache-2.0 |
+| AndroidX Activity | 1.9.3，生命周期和返回事件 | Apache-2.0 |
+| AndroidX DocumentFile | 1.1.0，系统目录导出 | Apache-2.0 |
+| Android SDK | API 35，应用最低 API 26 | 编译平台与设备系统能力，不在本仓库分发 SDK |
+| Gradle 与 Android Gradle Plugin | Gradle 8.9、AGP 8.7.3、JDK 17 | Wrapper 脚本和 JAR 源自 [Gradle v8.9.0](https://github.com/gradle/gradle/tree/v8.9.0)，附 [许可](../gradle/LICENSE.txt) |
+| JUnit | 4.13.2，测试使用 | EPL-1.0 |
+| JSON-java | 20240303，JVM 测试使用，APK 使用 Android 自带 org.json | [上游许可](https://github.com/stleary/JSON-java/blob/20240303/LICENSE) |
+| AndroidX Test | runner 1.6.2、rules/core 1.6.1、ext:junit 1.2.1 | Android 测试 APK 专用，Apache-2.0 |
+
+应用带有 [AndroidX 声明](../app/src/main/assets/NOTICE.txt) 与 [Apache-2.0 文本](../app/src/main/assets/Apache-2.0.txt)。列出的是直接依赖，完整解析树可运行 `gradlew.bat :app:dependencies --configuration debugRuntimeClasspath`。工具链和第三方依赖各自保留其原有许可。
+
+未复制 OpenCamera Sensors、MARS Logger、OpenVINS 或 OpenCV 代码到应用。上游编译基线在独立 runner 内运行。此目录的第三方声明不代表对新增应用源码授予某种开源许可。
