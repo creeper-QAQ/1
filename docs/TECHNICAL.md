@@ -6,7 +6,7 @@
 
 | 方案 | 核查结果 | 决策与成本 |
 | --- | --- | --- |
-| [OpenCamera Sensors](https://github.com/MobileRoboticsSkoltech/OpenCamera-Sensors/tree/f22c7c30f21f5ce4983f9516d534500e4864c71e) | 上游已归档，GPL v3。查看了 app/build.gradle、AndroidManifest.xml、sensorlogging/VideoFrameInfo.java、RenderScript 目录和 wrapper。目标与编译 SDK 29，构建插件 4.1.0，Gradle 6.6.1，JCenter，旧式共享存储。工具实际选择 Build Tools 29.0.2。 | 在 Ubuntu 24.04 因旧 RenderScript 编译器缺 libncurses.so.5 [失败](https://github.com/creeper-QAQ/1/actions/runs/50761650892)。换 Ubuntu 22.04、JDK 11、安装 libncurses5、取消 CI 专用签名环境后，固定同一提交、未改上游源码，原版 debug [编译成功](https://github.com/creeper-QAQ/1/actions/runs/50762100321)。未对原版做真机测试。即使能构建，仍需迁移存储和构建链、精简网络同步等组件、增加整套道路业务。保留可重跑的基线工作，不分发该 APK。 |
+| [OpenCamera Sensors](https://github.com/MobileRoboticsSkoltech/OpenCamera-Sensors/tree/f22c7c30f21f5ce4983f9516d534500e4864c71e) | 上游已归档，GPL v3。查看了 app/build.gradle、AndroidManifest.xml、sensorlogging/VideoFrameInfo.java、RenderScript 目录和 wrapper。目标与编译 SDK 29，构建插件 4.1.0，Gradle 6.6.1，JCenter，旧式共享存储。工具实际选择 Build Tools 29.0.2。 | 在 Ubuntu 24.04 因旧 RenderScript 编译器缺 libncurses.so.5 [失败](https://github.com/creeper-QAQ/1/actions/runs/50761650892)。换 Ubuntu 22.04、JDK 11、安装 libncurses5、取消 CI 专用签名环境后，固定同一提交、未改上游源码，原版 debug [编译成功](https://github.com/creeper-QAQ/1/actions/runs/50762100321)。未对原版做真机测试。即使能构建，仍需迁移存储和构建链、精简网络同步等组件、增加整套道路业务。保留可通过含 [baseline] 的提交消息触发的基线工作，不分发该 APK。 |
 | [MARS Logger](https://github.com/OSUPCVLab/mobile-ar-sensor-logger) | GPL v3。Android 方案涉及 Camera2、OpenGL、MediaCodec、MediaMuxer 和独立子仓库。适合严控时间戳的记录。 | 接入自维护图形和编码管线会扩大测试面。参考分离传感器日志的思路，没有移植代码。 |
 | [CameraX 官方示例](https://github.com/android/camera-samples/tree/154c954abc5c80dddf07d264319cf89a3e1ccda9/samples/camerax-takeavideo) | 核查 Recorder、QualitySelector、生命周期绑定和 Finalize。CameraX 能复用相机适配及编码流程。[官方说明](https://developer.android.com/media/camera/camerax/architecture)指出不同分辨率下可组合的输出流受设备限制。 | 采用 Apache 2.0 的 [CameraX 1.4.2](https://developer.android.com/jetpack/androidx/releases/camera) + Camera2Interop。用平台传感器、卫星定位和 AndroidX DocumentFile，缩小相机基础设施维护面。选定版本是本次构建基准。 |
 | [OpenCV](https://github.com/opencv/opencv) | 光流与几何验证成熟。原生库需要相应的 ABI、页大小、包体和版本测试。 | 首版使用 Java 灰度处理和局部块匹配，避免额外原生库。大旋转、强透视、重复立面或运动前景是明显弱点。下一轮通过相同标注帧对比 ORB/KLT 与本版误报、召回、耗时。 |
@@ -16,7 +16,7 @@
 
 ## 从录像到任务
 
-1. 录制采用默认后置相机与 Recorder。启用 Preview + VideoCapture + ImageAnalysis。绑定被拒绝时尝试同档双路并对预览低频取样，然后尝试较低画质。运行中途相机故障会提示检查，必要时重新选择画质。以文件视频轨为准，默认没有声音。
+1. 录制采用默认后置相机与 Recorder。启用 Preview + VideoCapture + ImageAnalysis。绑定被拒绝时尝试同档双路并对预览低频取样，然后尝试较低画质。[RecordingStats](https://developer.android.com/reference/androidx/camera/video/RecordingStats) 报告写入后才显示已开始。若收到 [ERROR_NO_VALID_DATA](https://developer.android.com/reference/androidx/camera/video/VideoRecordEvent.Finalize) 或开启后长期没有字节，前台尝试一次双流降档。运行中途相机故障会提示检查，必要时重新选择画质。以文件视频轨为准，默认没有声音。
 2. 画质分析在单线程运行，常温下两次取样至少间隔 350 ms，队列只留最新帧。主路径从 Y 平面取 320 × 180，备用路径对预览位图计算亮度。图像宽高比、曝光和缩放会影响阈值。直方图两端比例、平均亮度、标准差、局部拉普拉斯均方根和近期细节基线一起判断风险。大面积天空或白墙可能误报。
 3. 将画面分成 6 × 4 块，在每块选局部纹理点，比较邻帧小窗绝对差，剔除非唯一匹配。至少 4 个位移相容点，分布于 3 个以上区域，才视为有相邻关联。该指标无法代表面积重叠率。平均亮度变化很小、位移过小、同一定位时刻、近重复指纹等均受到限制。
 4. 参考线取首段可接受的单向 GNSS 轨迹，保存 WGS84 原点及局部东、北、沿程米数。默认最小段长 12 米，按最大有效定位误差加宽，等分避免过短尾段。轨迹断点、明显折返和太短的首遍可能无法建线。只有已定位的路径范围能分析，参考线锁定后不会随追加视频延长。可从录像记录手动重建。
