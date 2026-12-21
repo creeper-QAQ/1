@@ -125,6 +125,7 @@ final class Archive {
         if(data.activeTakes>1)data.comparison="最近一段有效录像前后　"+data.previous+" → "+c.counts[Coverage.PASS]+
             " 格　新增 "+data.solved+" 格";
         if(!persist)return data;
+        if(j.optBoolean("free")){SpaceReport.save(road);return data;}
         StringBuilder md=new StringBuilder("# "+j.optString("name")+" · 沿途采集\n\n").append(c.summary())
           .append("\n\n").append(data.comparison).append("\n\n固定方向为参考首遍起点至终点。仅统计有质量和位移证据的道路方向格，无法推断物体表面可见性或重建成功率。")
           .append("\n\n取样 ").append(c.total).append("，未定位或偏离 ").append(c.offRoad)

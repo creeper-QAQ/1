@@ -15,6 +15,8 @@ final class SurveyMap {
     final Set<String> confirmed=new HashSet<>();
     final Map<Campus.Edge,LinkedHashSet<String>> tasks=new HashMap<>();
     final ArrayList<Campus.V> trace=new ArrayList<>();
+    Corridor corridor;
+    String corridorWarning="";
     Campus.Plan plan;
     boolean fill;
     int start;
@@ -45,6 +47,7 @@ final class SurveyMap {
             m.line(line,"reference","首遍轨迹",new JSONObject());
         }
         SurveyMap data=new SurveyMap(road,m,imported);
+        try{data.corridor=Corridor.read(road,m);}catch(Exception e){data.corridorWarning="虚拟墙路径变化，请重划";}
         File settings=new File(road,"itinerary.json");
         JSONObject cfg=settings.isFile()?Archive.obj(settings):new JSONObject();
         data.start=cfg.optInt("start",0);
@@ -77,6 +80,7 @@ final class SurveyMap {
                             last=s.fix;
                         }
                         m.observe(s,true);
+                        if(here&&data.corridor!=null)data.corridor.hit(s,true);
                     }
                 }
             }
@@ -91,6 +95,12 @@ final class SurveyMap {
                         data.tasks.computeIfAbsent(e,k->new LinkedHashSet<>()).add(task.title);
                     }
                 }
+            }
+        }
+        if(data.corridor!=null){
+            for(Corridor.Panel p:data.corridor.panels){
+                int row=p.weak();
+                if(row>=0)data.tasks.computeIfAbsent(p.section,k->new LinkedHashSet<>()).add("虚拟墙 "+p.label()+Corridor.LEVEL[row]);
             }
         }
         data.compute();return data;
@@ -128,6 +138,7 @@ final class SurveyMap {
         }
         Archive.save(new File(road,"itinerary.json"),new JSONObject().put("start",start).put("fill",fill)
             .put("target",target).put("takeCount",Archive.takes(road).length).put("unreachable",plan.unreachable).put("steps",stops).put("metres",plan.metres));
+        Archive.save(new File(road,"virtual_walls.json"),corridor==null?new JSONObject().put("enabled",false):corridor.json());
         if(map.anchored)Archive.save(new File(road,"scene.json"),map.scene().put("confirmedReferenceFaces",new JSONArray(confirmed))
            .put("roadSource",imported&&map.roads.stream().noneMatch(e->e.id.startsWith("road/reference/"))?"map":"firstWalk"));
     }

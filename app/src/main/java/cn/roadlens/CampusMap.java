@@ -18,6 +18,8 @@ final class CampusMap extends View {
     float prevX,prevY; boolean moved,overview;
     int next;
     Runnable change;
+    java.util.function.IntConsumer select;
+    int selectedStart=-1,selectedEnd=-1;
     CampusMap(Context c,boolean mini){
         super(c);this.mini=mini;d=getResources().getDisplayMetrics().density;
         p.setStrokeCap(Paint.Cap.ROUND);setClickable(true);
@@ -73,6 +75,9 @@ final class CampusMap extends View {
             if(!mini&&t.id.endsWith("/F1"))label(c,t.name,(x(t.a)+x(t.b))*.5f,(y(t.a)+y(t.b))*.5f-6*d,0xffd9eded,11);
         }
         for(Campus.Edge e:m.roads)line(c,e.a,e.b,e.covered()?0xff29c999:e.walked!=0?0xff3b91cc:0xff506b70,mini?4:9);
+        if(data.corridor!=null)for(Corridor.Panel panel:data.corridor.panels){
+            line(c,panel.a,panel.b,panel.weak()<0?0xff66ffae:panel.left?0xffffac85:0xffbdadff,mini?1.4f:2.8f);
+        }
         if(!data.trace.isEmpty()){
             p.setColor(0xff8be0fa);
             int stride=1+data.trace.size()/2000;
@@ -88,7 +93,10 @@ final class CampusMap extends View {
                 p.setColor(0xffffde7b);p.setStrokeWidth(1.7f*d);c.drawLine(-4*d,-4*d,2*d,0,p);c.drawLine(-4*d,4*d,2*d,0,p);c.restore();
             }
         }
-        if(!plan.via.isEmpty()){
+        if(select!=null){
+            if(selectedStart>=0){Campus.V v=m.nodes.get(selectedStart);dot(c,v,10,0xffa3ffbb);label(c,"起",x(v),y(v)+4*d,0xff123122,12);}
+            if(selectedEnd>=0){Campus.V v=m.nodes.get(selectedEnd);dot(c,v,10,0xfff6b675);label(c,"终",x(v),y(v)+4*d,0xff123122,12);}
+        }else if(!plan.via.isEmpty()){
             Campus.V start=plan.via.get(0);dot(c,start,mini?4:9,0xffffbe5a);
             if(!mini)label(c,"起",x(start),y(start)+4*d,0xff163329,11);
         }
@@ -114,7 +122,7 @@ final class CampusMap extends View {
             if(mini){overview=!overview;invalidate();}
             else if(data!=null){
                 Campus.V v=data.map.nearest(new Campus.V(-1,cx+(x-getWidth()*.5)/scale,cy-(y-getHeight()*.5)/scale));
-                if(v!=null&&hypot(x(v)-x,y(v)-y)<40*d){data.start=v.i;if(change!=null)change.run();}
+                if(v!=null&&hypot(x(v)-x,y(v)-y)<40*d){if(select!=null)select.accept(v.i);else{data.start=v.i;if(change!=null)change.run();}}
             }
         }
         return true;

@@ -15,7 +15,7 @@ final class Telemetry implements SensorEventListener,LocationListener {
     final HandlerThread thread=new HandlerThread("road-sensors");
     volatile Take take;
     volatile Route.Fix fix;
-    volatile float[] rotation;
+    volatile float[] rotation,northMatrix;
     volatile long rotationNs;
     volatile long gyroNs,absoluteNs,gameNs;
     volatile double gyro=Double.NaN,heading=Double.NaN,pitch=Double.NaN,accuracy=Double.NaN;
@@ -79,7 +79,7 @@ final class Telemetry implements SensorEventListener,LocationListener {
         if(!abs||!hasGame){rotation=m;rotationNs=e.timestamp;}
         double err=abs&&v.length>=5&&v[4]>=0?toDegrees(v[4]):Double.NaN;
         if(abs){
-            heading=az;pitch=tilt;
+            northMatrix=m;heading=az;pitch=tilt;
             accuracy=e.accuracy>=SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM?err:Double.NaN;
             absoluteNs=e.timestamp;
         }else{game=az;gameNs=e.timestamp;}

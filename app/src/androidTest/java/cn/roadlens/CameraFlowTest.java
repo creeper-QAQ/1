@@ -76,7 +76,7 @@ public class CameraFlowTest {
     }
     @Test public void launchAndShowProjectHome(){
         try(ActivityScenario<MainActivity> sc=ActivityScenario.launch(MainActivity.class)){
-            sc.onActivity(a->assertNotNull(find(a.getWindow().getDecorView(),"道路项目")));
+            sc.onActivity(a->assertNotNull(find(a.getWindow().getDecorView(),"空间采集")));
         }
     }
     @Test public void actualCameraApiPauseResumeInspectExport()throws Exception{

@@ -121,20 +121,24 @@ public final class MainActivity extends ComponentActivity {
     }
     void home(){
         road=null;review=null;c=null;settings=null;
-        beginPage("home","沿途采集   /   离线工作区","道路项目");
-        u.info(body,"导入底图，或从一段日常步行开始。");
+        beginPage("home","沿途   /   本地工作区","空间采集");
+        u.info(body,"房间、展厅、庭院、街道，都可以从这里开始。");
         LinearLayout quick=u.card(body);quick.setBackground(u.box(INK,19));
-        u.add(quick,u.txt("沿途   /   实景采集",21,LIME,true),1);
-        u.add(quick,u.txt("实景引导球　·　立面图库　·　补拍路线",14,WHITE,false),9);
-        row(quick,u.button("快速开拍",LIME,INK,()->quick(false)),u.button("从地图开始",0xff315850,WHITE,()->quick(true)));
-        row(body,u.primary("＋ 新建项目",()->name(null,"project",root)),u.light(query.isEmpty()?"搜索":"清除筛选",()->{
+        u.add(quick,u.txt("自由空间",21,LIME,true),1);
+        u.add(quick,u.txt("贴面网格　·　引导球　·　三维回看",14,WHITE,false),9);
+        row(quick,u.button("深度扫描",LIME,INK,()->startFree(true)),u.button("普通取景",0xff315850,WHITE,()->startFree(false)));
+        u.add(quick,u.txt("无需地图或 GPS。深度扫描需设备支持 AR 服务。",12,0xffc3e1da,false),9);
+        LinearLayout line=u.card(body);u.title(line,"沿线采集");
+        u.info(line,"按步行路线划定两侧虚拟墙，查看分段缺口。");
+        row(line,u.primary("从地图开始",()->quick(true)),u.light("先走一遍",()->quick(false)));
+        row(body,u.primary("＋ 路线项目",()->name(null,"project",root)),u.light(query.isEmpty()?"搜索":"清除筛选",()->{
             if(!query.isEmpty()){query="";home();return;}
             LinearLayout box=form();EditText input=u.field(box,"项目或道路","");dialog("查找道路",box,"搜索",()->{query=input.getText().toString().trim();home();});
         }));
         File[] projects=Archive.dirs(root);
         if(projects.length==0){
-            LinearLayout p=u.card(body);u.title(p,"第一次采集");
-            u.info(p,"01　创建项目，添加一条可通行的道路。\n\n02　等定位稳定，从同一端开始，保持画面有建筑纹理。路口分支请分别建路。\n\n03　回看缺口和参考图，从不同位置补录。");
+            LinearLayout p=u.card(body);u.title(p,"第一次扫描");
+            u.info(p,"对准有纹理的表面，缓慢横移。青绿网格代表多角度观察，留白处需要核对。\n\n沿线任务可导入步行线，或先录一段单向轨迹，再选择起终点布置两侧虚拟墙。");
         }
         for(int k=projects.length-1;k>=0;k--){
             File project=projects[k];
@@ -145,19 +149,45 @@ public final class MainActivity extends ComponentActivity {
                 for(File rd:roads)if(n.contains(query)||Archive.road(rd).optString("name").contains(query))chosen.add(rd);
                 if(chosen.isEmpty()&&!n.contains(query))continue;
                 LinearLayout card=u.card(body);u.title(card,n);
-                TextView total=u.info(card,roads.length+" 条道路");
-                worker.execute(()->{long size=Archive.size(project);runOnUiThread(()->total.setText(roads.length+" 条道路  ·  "+Archive.bytes(size)));});
+                boolean space=roads.length>0&&Archive.road(roads[0]).optBoolean("free");
+                String group=space?"自由空间":roads.length+" 条路线";
+                TextView total=u.info(card,group);
+                worker.execute(()->{long size=Archive.size(project);runOnUiThread(()->total.setText(group+"  ·  "+Archive.bytes(size)));});
                 for(File rd:chosen){
                     JSONObject cfg=Archive.road(rd);
                     File tasks=new File(rd,"reshoot_tasks.json");
-                    String status=tasks.exists()?"待处理 "+Archive.obj(tasks).getJSONArray("open").length():"进入分析";
+                    String status=space?"打开空间":tasks.exists()?"待处理 "+Archive.obj(tasks).getJSONArray("open").length():"进入分析";
                     Button b=u.button(cfg.optString("name")+"   ›\n"+Archive.takes(rd).length+" 段录像  ·  "+status,PALE,INK,()->{road=rd;load("road");});
                     b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setPadding(u.dp(13),u.dp(11),u.dp(13),u.dp(11));u.add(card,b,9);
                 }
-                row(card,u.primary("＋ 添加道路",()->editRoad(project,null)),u.light("项目管理",()->manage(project,"project")));
+                if(space)row(card,u.light("项目管理",()->manage(project,"project")));
+                else row(card,u.primary("＋ 添加道路",()->editRoad(project,null)),u.light("项目管理",()->manage(project,"project")));
             }catch(Exception e){u.info(body,"项目读取异常 · "+e.getMessage());}
         }
         u.info(body,"本机保存 · 卸载会清空应用数据，请先导出原片。拍摄时遵守现场管理要求，留意行人。");
+    }
+    void startFree(boolean depth){
+        safe(()->{
+            File project=Archive.create(root,"project","空间 "+Archive.date(System.currentTimeMillis()));
+            road=Archive.create(new File(project,"roads"),"road","自由扫描");
+            Archive.save(new File(road,"road.json"),Archive.road(road).put("free",true));
+            async("准备自由空间",this::readRoad,()->{roadPage();launchFree(depth);});
+        });
+    }
+    boolean free(){return settings!=null&&settings.optBoolean("free");}
+    void launchFree(boolean depth){
+        if(depth&&!getPreferences(0).getBoolean("arNotice",false)){
+            TextView info=u.txt("深度模式使用 Google 提供的 Google Play Services for AR（ARCore），相关数据处理受 Google 隐私政策约束。\nhttps://policies.google.com/privacy\n\n手机可能提示安装或更新 AR 服务。应用将原片和网格保存在本机。普通取景无需 AR 服务。",15,INK,false);
+            info.setPadding(u.dp(20),u.dp(10),u.dp(20),u.dp(8));android.text.util.Linkify.addLinks(info,android.text.util.Linkify.WEB_URLS);
+            new AlertDialog.Builder(this).setTitle("启用空间深度").setView(info)
+                .setPositiveButton("继续",(d,i)->{getPreferences(0).edit().putBoolean("arNotice",true).apply();launchFree(true);})
+                .setNegativeButton("普通取景",(d,i)->launchFree(false)).show();
+            return;
+        }
+        pending=new Intent(this,depth?SpaceActivity.class:CaptureActivity.class).putExtra("road",road.getAbsolutePath()).putExtra("free",true);
+        if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.CAMERA},PERMS);
+        else startActivityForResult(pending,RECORD);
     }
     void quick(boolean map){
         safe(()->{
@@ -248,7 +278,37 @@ public final class MainActivity extends ComponentActivity {
         switch(where){case "map":mapPage();break;case "refs":gallery();break;case "tasks":tasks();break;case "matrix":matrix();break;case "takes":takes();break;
             case "export":exportPage();break;default:roadPage();}
     }
+    void openModel(File dir){
+        startActivity(new Intent(this,SpaceReviewActivity.class).putExtra("file",new File(dir,"room.ply").getAbsolutePath()));
+    }
+    void spacePage()throws Exception{
+        beginPage("road","自由采集   /   无需定位",Archive.obj(new File(road.getParentFile().getParentFile(),"project.json")).optString("name"));
+        JSONObject report=Archive.obj(new File(road,"space_report.json"));
+        LinearLayout main=u.card(body);main.setBackground(u.box(INK,18));
+        u.add(main,u.txt(report.optInt("readable")+" 段原片      "+report.optInt("models")+" 份网格",20,WHITE,true),2);
+        u.add(main,u.txt("画质合格样本 "+report.optInt("clear")+" / "+report.optInt("samples")+"　·　样本数不代表面积",13,0xffc8dfd7,false),7);
+        u.add(main,u.txt(report.optString("comparison"),13,LIME,false),4);
+        String id=report.optString("lastModel");
+        if(!id.isEmpty()){
+            File last=new File(new File(road,"sessions"),id);
+            u.add(main,u.button("三维回看  ·  "+report.optInt("lastFaces")+" 个三角面",LIME,INK,()->openModel(last)),12);
+        }
+        row(main,u.button("深度扫描",id.isEmpty()?LIME:PALE,INK,()->launchFree(true)),u.button("普通取景",0xff315850,WHITE,()->launchFree(false)));
+        u.info(body,"同一取景中暂停再继续，可累积到当前空间。退出后重新扫描会另建坐标系。普通取景只记录视频和局部纹理证据。");
+        if(!note.isEmpty()){u.info(body,note);note="";}
+        JSONArray a=report.getJSONArray("takes");
+        if(a.length()>0){
+            JSONObject last=a.getJSONObject(a.length()-1);
+            LinearLayout tips=u.card(body);u.title(tips,"补拍建议");u.info(tips,last.optString("suggestion"));
+            if(!last.optJSONObject("risks").toString().equals("{}"))u.info(tips,last.optJSONObject("risks").toString());
+        }
+        row(body,u.primary("原片与网格",this::takes),u.light("参考图库  "+refs.size(),()->{refFilter="";refPage=0;gallery();}));
+        row(body,u.primary("导出空间",this::exportPage),u.light("返回项目",this::home));
+        u.info(body,"深度扫描使用 Google Play Services for AR（ARCore），由 Google 提供，适用 Google 隐私政策。");
+        row(body,u.light("查看 Google 隐私政策",()->safe(()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://policies.google.com/privacy"))))));
+    }
     void roadPage(){
+        if(free()){safe(this::spacePage);return;}
         beginPage("road","道路任务",settings.optString("name"));
         String a=settings.optString("start"),b=settings.optString("end"),z=settings.optString("zone");
         u.info(body,(a.isEmpty()?"起点":a)+" → "+(b.isEmpty()?"终点":b)+(z.isEmpty()?"":"  ·  "+z));
@@ -260,6 +320,7 @@ public final class MainActivity extends ComponentActivity {
         u.add(main,u.txt("目标　"+directions,14,WHITE,false),9);
         u.add(main,u.button(c.route==null?"开始首遍采集":"追加录制",LIME,INK,()->capture(null,null)),16);
         row(body,u.primary("地图与路线",this::mapPage),u.light("参考图库  "+refs.size(),()->{refPage=0;refFilter="";gallery();}));
+        row(body,u.light(survey.corridor==null?"＋ 划定两侧虚拟墙":"虚拟墙    "+survey.corridor.summary(),this::corridorPage));
         if(!note.isEmpty()){u.info(body,note);note="";}
         u.info(body,c.route==null?
           "先等卫星定位稳定，再单向走一条约 30–100 米的道路。避免中途折返或在分支换路。定位不足时保留时间与原片。":
@@ -286,6 +347,74 @@ public final class MainActivity extends ComponentActivity {
             if(note.isEmpty())note="新增 "+n+" 张待审图"+(failed>0?" · "+failed+" 段提取异常，原片保留":"");
             readRoad();
         },()->show(where));
+    }
+    void corridorPage(){
+        beginPage("curtains","沿线  /  目标范围","两侧虚拟墙");
+        if(survey.map.roads.isEmpty()){
+            u.info(body,"先导入步行线，或沿路线单向录制，取得一条有可靠定位的参考轨迹。");
+            row(body,u.primary("导入道路",this::mapPage),u.light("先录一遍",()->capture(null,null)));return;
+        }
+        u.info(body,"按起点走向终点定义左右。点两个路网节点，程序沿最短连通路径划墙。墙只用来分配视角，真实表面与距离仍需实测。");
+        CampusMap map=new CampusMap(this,false);map.set(survey);
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,u.dp(270));size.topMargin=u.dp(10);body.addView(map,size);
+        Corridor current=survey.corridor;JSONObject cfg=current==null?new JSONObject():current.config;
+        map.selectedStart=cfg.optInt("start",survey.map.roads.get(0).a.i);
+        map.selectedEnd=cfg.optInt("end",survey.map.roads.get(survey.map.roads.size()-1).b.i);
+        TextView selection=u.txt("",14,GREEN,true);u.add(body,selection,9);
+        boolean[] begin={true};
+        Runnable show=()->{
+            selection.setText("起点 "+(map.selectedStart+1)+"  →  终点 "+(map.selectedEnd+1)+"　请点选"+(begin[0]?"起点":"终点"));
+            map.invalidate();
+        };
+        map.select=v->{if(begin[0])map.selectedStart=v;else map.selectedEnd=v;begin[0]=!begin[0];show.run();};show.run();
+        row(body,u.light("放大",()->{map.zoom=Math.min(64,map.zoom*1.7);map.invalidate();}),u.light("全图",()->{map.zoom=1;map.offX=map.offY=0;map.invalidate();}),
+            u.light("反向",()->{int x=map.selectedStart;map.selectedStart=map.selectedEnd;map.selectedEnd=x;show.run();}));
+        LinearLayout dims=u.row();u.add(body,dims,2);
+        LinearLayout a=u.col(),b=u.col();u.flex(dims,a);u.flex(dims,b);
+        EditText l=u.field(a,"左侧距中心线（米）",cfg.optString("left","12")),r=u.field(b,"右侧距中心线（米）",cfg.optString("right","12"));
+        EditText height=u.field(a,"虚拟墙高（米）",cfg.optString("height","9")),eye=u.field(b,"相机离地（米）",cfg.optString("eye","1.55"));
+        for(EditText v:new EditText[]{l,r,height,eye})v.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        row(body,u.primary("沿路径划墙并复评",()->safe(()->{
+            JSONObject j=Corridor.create(survey.map,map.selectedStart,map.selectedEnd,Double.parseDouble(input(l)),Double.parseDouble(input(r)),Double.parseDouble(input(height)),Double.parseDouble(input(eye)));
+            async("复核原片的方向证据",()->{
+                Archive.save(Corridor.configFile(road),j);
+                Archive.save(new File(road,"itinerary.json"),new JSONObject().put("start",j.getInt("start")).put("fill",true));
+                readRoad();
+            },this::corridorPage);
+        })));
+        if(!survey.corridorWarning.isEmpty())u.info(body,survey.corridorWarning);
+        if(current==null)return;
+        u.title(body,"当前目标 · 约 "+Math.round(cfg.optDouble("length"))+" 米");
+        u.info(body,current.summary()+"\n珊瑚色线在左，紫色线在右。下方从上到下是墙的上、中、下部，横向看各路段。橙色缺画面，蓝色有清晰画面，绿色有不同角度。");
+        for(int side=0;side<2;side++){
+            u.add(body,u.txt(side==0?"左侧":"右侧",15,INK,true),8);
+            HorizontalScrollView scroll=new HorizontalScrollView(this);LinearLayout line=u.row();scroll.addView(line);
+            for(int i=side;i<current.panels.size();i+=2){
+                Corridor.Panel p=current.panels.get(i);LinearLayout col=u.col();
+                TextView t=u.txt(""+(p.seq+1),12,DIM,true);t.setGravity(Gravity.CENTER);col.addView(t);
+                for(int y=2;y>=0;y--){
+                    Corridor.Bin bin=p.bins[y];int state=bin.state();int row=y;
+                    TextView x=u.txt(new String[]{"·","1","✓"}[state],14,INK,true);x.setGravity(Gravity.CENTER);
+                    x.setBackground(u.box(new int[]{0xffffd6a2,0xffa9deff,0xff91efc1}[state],5));
+                    x.setOnClickListener(v->{String text=p.label()+Corridor.LEVEL[row]+"　清晰关联样本 "+bin.n;
+                        new AlertDialog.Builder(this).setTitle(text).setMessage(bin.varied?"已有多角度方向证据，实物是否遮挡仍需检查。":"对准这部分，从两处不同位置拍摄。")
+                        .setPositiveButton("去拍摄",(d,k)->{captureWall(p,row);}).setNegativeButton("关闭",null).show();});
+                    LinearLayout.LayoutParams box=new LinearLayout.LayoutParams(u.dp(35),u.dp(31));box.setMargins(2,2,2,2);col.addView(x,box);
+                }
+                line.addView(col);
+            }
+            u.add(body,scroll,2);
+        }
+        row(body,u.primary("进入取景",()->capture(null,null)),u.light("补拍路线",this::mapPage));
+        row(body,u.light("关闭本路线的虚拟墙",()->async("更新路线",()->{
+            Archive.save(Corridor.configFile(road),new JSONObject().put("enabled",false));readRoad();
+        },this::roadPage)));
+    }
+    void captureWall(Corridor.Panel p,int row){
+        Intent i=new Intent(this,CaptureActivity.class).putExtra("road",road.getAbsolutePath())
+          .putExtra("goal","补拍虚拟墙 · "+p.label()+Corridor.LEVEL[row]).putExtra("task","wall/"+p.seq+"/"+p.left+"/"+row)
+          .putExtra("panel",2*p.seq+(p.left?0:1)).putExtra("band",row);
+        openRoute(i);
     }
     void mapPage(){
         beginPage("map","离线底图  /  北向上","地图与路线");
@@ -320,7 +449,7 @@ public final class MainActivity extends ComponentActivity {
             row(body,u.light("纳入补拍",()->{survey.target=ids.get(target.getSelectedItemPosition());survey.fill=true;map.change.run();}),
                     u.light("看参考图",()->{refFilter=ids.get(target.getSelectedItemPosition());refPage=0;gallery();}));
         }
-        row(body,u.primary("进入取景",()->capture(null,null)));
+        row(body,u.primary("进入取景",()->capture(null,null)),u.light("两侧虚拟墙",this::corridorPage));
         u.info(body,"仅沿已知路网给出顺序，实际通行请看现场。分支或折返建议分道路录制。清晰度、方向、立面各自复核。");
         u.add(body,steps,3);
     }
@@ -350,7 +479,7 @@ public final class MainActivity extends ComponentActivity {
         }
         if(refPage>0)row(body,u.light("上一页",()->{refPage--;gallery();}));
         if(first+6<visible.size())row(body,u.light("下一页",()->{refPage++;gallery();}));
-        row(body,u.light("缺图与路线",this::mapPage),u.primary("导出",this::exportPage));
+        row(body,free()?u.light("回到空间",this::roadPage):u.light("缺图与路线",this::mapPage),u.primary("导出",this::exportPage));
     }
     void showPhoto(ImageView v,File file,int limit){
         worker.execute(()->{
@@ -363,7 +492,7 @@ public final class MainActivity extends ComponentActivity {
         LinearLayout box=form();JSONObject j=item.data;ImageView v=new ImageView(this);v.setAdjustViewBounds(true);u.add(box,v,0);showPhoto(v,item.photo,1440);
         String initial=j.optString("face");if(initial.isEmpty())initial=j.optString("candidate");
         u.info(box,"射线候选 "+j.optString("candidates")+"　时间是近似值。请核对朝向、遮挡、隐私和可辨认细节。");
-        Spinner kind=picker(box,"参考用途",References.TYPES,Arrays.asList(References.KEYS).indexOf(j.optString("kind")));
+        Spinner kind=picker(box,"参考用途",References.TYPES,Arrays.asList(References.KEYS).indexOf(free()&&j.optString("state").equals("pending")?"other":j.optString("kind")));
         ArrayList<String> opts=new ArrayList<>(),ids=new ArrayList<>();ids.add("");opts.add("未绑定立面");
         for(Campus.Wall w:survey.map.walls){ids.add(w.id);opts.add(w.label()+" · "+w.id);}
         Spinner wall=picker(box,"建筑立面",opts.toArray(new String[0]),ids.indexOf(initial));
@@ -382,6 +511,9 @@ public final class MainActivity extends ComponentActivity {
         if(task!=null)i.putExtra("goal","补拍 · "+task.title).putExtra("dir",task.dir).putExtra("first",task.first)
                 .putExtra("last",task.last).putExtra("task",task.key());
         if(manual!=null)i.putExtra("goal","复核补录，沿首遍正向行走").putExtra("task",manual);
+        openRoute(i);
+    }
+    void openRoute(Intent i){
         pending=i;
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED||
            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
@@ -496,13 +628,14 @@ public final class MainActivity extends ComponentActivity {
     }
     void takes(){
         beginPage("takes","原片及传感器记录","录像记录");
-        u.info(body,"暂停会封装当前片段，继续时创建新批次。请保留原片。参考线一经设定，后续补拍不会自动替换。");
+        u.info(body,free()?"每段保留原片。深度模式在同一取景内的网格为累计快照。":"暂停会封装当前片段，继续时创建新批次。请保留原片。参考线一经设定，后续补拍不会自动替换。");
         File[] fs=Archive.takes(road);
         for(int i=fs.length-1;i>=0;i--){
             File take=fs[i];LinearLayout p=u.card(body);
             try{
                 JSONObject info=Archive.obj(new File(take,"session.json"));
                 u.title(p,takeName(take));
+                if(new File(take,"room.ply").isFile())row(p,u.primary("三维回看",()->openModel(take)));
                 if(c.route!=null&&c.route.source.equals(take.getName()))u.info(p,"✓ 当前道路的参考首遍");
                 u.info(p,info.optString("status")+"  ·  "+Archive.bytes(new File(take,"video.mp4").length()));
                 if(info.optBoolean("readable"))u.info(p,info.optInt("width")+" × "+info.optInt("height")+"　"+
@@ -520,7 +653,7 @@ public final class MainActivity extends ComponentActivity {
                     long time=Long.parseLong(a[1]);u.add(p,u.light("地标 "+a[2]+"  ·  "+(time/1000)+" 秒　回放",()->play(take,time)),4);
                 }
                 row(p,u.primary("回放",()->play(take,0)),u.light("另存原片",()->one(take)),u.light("管理",()->manage(take,"session")));
-                if(Archive.usable(take,info))u.add(p,u.light("以此段重建参考线",()->confirm("按此录像的行进方向重算？",
+                if(!free()&&Archive.usable(take,info))u.add(p,u.light("以此段重建参考线",()->confirm("按此录像的行进方向重算？",
                     "原片保持不变。道路左右以此段为准，原有豁免将清空。请只选单向、完整覆盖道路的片段。",()->{
                         if(Archive.lock(road,take,settings.optInt("cell",12))==null)throw new IOException("轨迹过短、存在断点、折返或误差大，保留原参考线");
                         settings.put("waived",new JSONArray());Archive.save(new File(road,"road.json"),settings);load("road");
@@ -536,14 +669,14 @@ public final class MainActivity extends ComponentActivity {
           .setType("video/mp4").putExtra(Intent.EXTRA_TITLE,"RoadLens-"+take.getName()+".mp4"),ONE);
     }
     void exportPage(){
-        beginPage("export","本地文件选择器","导出这条道路");
+        beginPage("export","本地文件选择器",free()?"导出空间":"导出这条道路");
         u.info(body,"默认包含位置、底图和影像，含待审与排除图。人脸和车牌未自动打码。仅导出到可信本地目录。每次新建独立目录，原始 MP4 不会重编码。");
         LinearLayout p=u.card(body);u.title(p,"始终包含可读报告");
-        CheckBox data=check(p,"轨迹、时间戳、传感器和方向证据",options[0]);
+        CheckBox data=check(p,free()?"彩色 PLY、相机位姿、传感器和画质日志":"轨迹、时间戳、虚拟墙和方向证据",options[0]);
         CheckBox videos=check(p,"全部原始视频",options[1]);
-        CheckBox pics=check(p,"本路缩略图和原片提取的建模 JPG",options[2]&&options[0]);
+        CheckBox pics=check(p,free()?"原片提取的建模 JPG":"本路缩略图和原片提取的建模 JPG",options[2]&&options[0]);
         CheckBox all=check(p,"附带同项目其他道路的参考图与归档位置",projectRefs);
-        all.setEnabled(pics.isChecked());
+        if(free()){all.setChecked(false);all.setVisibility(View.GONE);}all.setEnabled(pics.isChecked());
         pics.setOnCheckedChangeListener((v,on)->{all.setEnabled(on);if(!on)all.setChecked(false);});
         pics.setEnabled(options[0]);
         data.setOnCheckedChangeListener((v,on)->{pics.setEnabled(on);if(!on)pics.setChecked(false);});
@@ -568,6 +701,7 @@ public final class MainActivity extends ComponentActivity {
     @Override protected void onActivityResult(int request,int result,Intent intent){
         super.onActivityResult(request,result,intent);
         if(request==RECORD){
+            if(result==RESULT_FIRST_USER&&road!=null){launchFree(false);return;}
             if(road!=null&&result==RESULT_OK)extract("road");
             else if(road!=null)load("road");
             return;
