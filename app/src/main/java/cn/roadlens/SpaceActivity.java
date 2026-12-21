@@ -35,7 +35,8 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
     Ui ui;GLSurfaceView glView;SpaceHud hud;
     TextView title,tip,detail;
     Button shutter,exit;
-    boolean active,requested,warning,finishing;
+    volatile boolean active;
+    boolean requested,warning,finishing;
     volatile boolean ready,changing;
     volatile Take take;
     String scanId;
@@ -44,6 +45,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
     final AtomicBoolean failed=new AtomicBoolean();
     Anchor anchor;
     SpaceGl.Video video;
+    SpaceFrames photos;
     DepthSamples sampler;
     int w,h,rotation;
     long stamp,analysisAt,lastHud,geometryAt;
@@ -140,7 +142,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 a.meta.put("type","depth").put("scanId",scanId).put("cumulativeAnchor",true);
                 File cfg=new File(a.dir,"camera.json");
                 Archive.save(cfg,Archive.obj(cfg).put("analysis","ARCore camera Y + depth, approximate time").put("mode","depth"));
-                video=new SpaceGl.Video();video.open(a.video,h>=w);a.begin();telemetry.take=a;
+                photos=new SpaceFrames();video=new SpaceGl.Video();video.open(a.video,h>=w);a.begin();telemetry.take=a;
                 stamp=0;analysisAt=0;
                 runOnUiThread(()->{changing=false;shutter.setText("暂停");shutter.setEnabled(true);exit.setText("结束");});
             }catch(Exception ex){
@@ -167,9 +169,10 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
         String err="";
         try{
             if(video!=null)err=video.close();
+            if(photos!=null){photos.finish();err+=photos.error;}
             mesh.save(new File(a.dir,"room.ply"));
             Archive.save(new File(a.dir,"space.json"),new JSONObject().put("scanId",scanId).put("anchor","local_m")
-              .put("acceptedDepthFrames",mesh.frames).put("vertices",mesh.nodes.size()).put("multiAngleVertices",mesh.varied)
+              .put("photoError",photos==null?"":photos.error).put("acceptedDepthFrames",mesh.frames).put("vertices",mesh.nodes.size()).put("multiAngleVertices",mesh.varied)
               .put("faces",mesh.faces.size()).put("limitReached",mesh.full).put("cumulative",true).put("submittedFrames",video==null?0:video.frames));
         }catch(Exception ex){err+=" "+ex;Log.e("Space","save",ex);}
         try{
@@ -218,7 +221,12 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             stamp=f.getTimestamp();
             if(!haveFrame){haveFrame=true;ready=true;runOnUiThread(()->shutter.setEnabled(true));}
             com.google.ar.core.Camera camera=f.getCamera();
-            if(anchor==null&&camera.getTrackingState()==TrackingState.TRACKING)anchor=session.createAnchor(camera.getPose());
+            if(anchor==null&&camera.getTrackingState()==TrackingState.TRACKING){
+                // Preserve gravity even when the first image is portrait or tilted.
+                Pose start=camera.getPose();float[] z=start.getZAxis();
+                double yaw=Math.atan2(z[0],z[2])*.5;
+                anchor=session.createAnchor(new Pose(start.getTranslation(),new float[]{0,(float)Math.sin(yaw),0,(float)Math.cos(yaw)}));
+            }
             boolean tracked=anchor!=null&&camera.getTrackingState()==TrackingState.TRACKING&&anchor.getTrackingState()==TrackingState.TRACKING;
             Pose pose=tracked?anchor.getPose().inverse().compose(camera.getPose()):null;
             float[] local=tracked?new float[16]:null;
@@ -236,6 +244,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                         scan=sampler.depth(f,photo,local,now/1000000L);
                         boolean accepted=take!=null&&good&&sampler.fresh;
                         current=mesh.apply(scan,accepted);painter.stage(scan,current);geometryAt=now;
+                        if(accepted&&current.raw>=15&&photos!=null)photos.consider(take,scan,photo,camera.getImageIntrinsics(),clip,now);
                         if(take!=null)take.line("depth",now+","+(now-take.started)/1000000+","+current.seen+","+current.raw+","+
                             current.confirmed+","+mesh.nodes.size()+","+mesh.faces.size()+","+accepted);
                     }
@@ -265,6 +274,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                     hud.update(local,shown,o,ux,uy,rec&&shown!=null);
                 });
                 if(rec&&seconds%3==0&&now-a.started>3000000000L){
+                    if(!a.failure.isEmpty())problem("传感器日志异常");
                     if(road.getUsableSpace()<175L*1024*1024)problem("存储空间不足");
                     if(Build.VERSION.SDK_INT>=29&&((PowerManager)getSystemService(POWER_SERVICE)).getCurrentThermalStatus()>=4)problem("设备过热");
                 }

@@ -1,0 +1,111 @@
+package cn.roadlens;
+
+import android.content.*;
+import android.graphics.*;
+import android.media.MediaMetadataRetriever;
+import android.opengl.EGL14;
+import android.opengl.EGLConfig;
+import android.opengl.EGLSurface;
+import android.opengl.EGLDisplay;
+import android.opengl.EGLContext;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.*;
+import androidx.test.core.app.*;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.json.*;
+import java.io.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class SpaceFlowTest {
+    final Context ctx=ApplicationProvider.getApplicationContext();
+    static RoomMesh grid(){
+        RoomMesh m=new RoomMesh();
+        for(int frame=0;frame<3;frame++){
+            float dx=.13f*frame;
+            float[] p={1,0,0,0,0,1,0,0,0,0,1,0,dx,0,0,1};
+            RoomMesh.Scan s=new RoomMesh.Scan(20,16,p,300*frame+1000);
+            for(int i=0;i<320;i++)s.sample(i,2,((i%20-10)*.09f-dx)/2,(i/20-8)*.045f,0x55ddaa,true);
+            m.apply(s,true);
+        }
+        return m;
+    }
+    @Test public void openReviewAndMove()throws Exception{
+        File file=File.createTempFile("geometry",".ply",ctx.getCacheDir());grid().save(file);
+        Intent i=new Intent(ctx,SpaceReviewActivity.class).putExtra("file",file.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try(ActivityScenario<SpaceReviewActivity> sc=ActivityScenario.launch(i)){
+            AtomicBoolean ready=new AtomicBoolean();
+            for(int n=0;n<40&&!ready.get();n++){
+                sc.onActivity(a->ready.set(a.screen.model!=null));
+                SystemClock.sleep(120);
+            }
+            assertTrue(ready.get());
+            sc.onActivity(a->{
+                assertTrue(a.screen.model.n>0);assertTrue(CameraFlowTest.find(a.getWindow().getDecorView(),"第一人称").performClick());
+                assertTrue(a.screen.first);a.screen.walk(1);
+            });
+            SystemClock.sleep(550);
+            sc.onActivity(a->{a.screen.walk(0);assertTrue(a.screen.z<0);
+                assertTrue(CameraFlowTest.find(a.getWindow().getDecorView(),"观察证据").performClick());assertTrue(a.screen.evidence);});
+        }finally{file.delete();}
+    }
+    @Test public void freePageAndTwoWallControls()throws Exception{
+        File project=Archive.create(Archive.dir(ctx.getFilesDir(),"projects"),"project","controls");
+        File road=Archive.create(new File(project,"roads"),"road","capture");
+        Archive.save(new File(road,"road.json"),Archive.road(road).put("free",true));
+        try(ActivityScenario<MainActivity> sc=ActivityScenario.launch(MainActivity.class)){
+            sc.onActivity(a->a.safe(()->{a.road=road;a.readRoad();a.roadPage();}));
+            sc.onActivity(a->{assertTrue(a.free());assertNotNull(CameraFlowTest.find(a.getWindow().getDecorView(),"深度扫描"));});
+            Archive.save(new File(road,"road.json"),Archive.road(road).put("free",false));
+            String data="{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[0,0],[0.0003,0]]}}]}";
+            SurveyMap.install(road,new ByteArrayInputStream(data.getBytes("UTF-8")));
+            sc.onActivity(a->a.safe(()->{a.readRoad();a.corridorPage();}));
+            sc.onActivity(a->assertTrue(CameraFlowTest.find(a.getWindow().getDecorView(),"沿路径划墙并复评").performClick()));
+            AtomicBoolean ready=new AtomicBoolean();
+            for(int n=0;n<60&&!ready.get();n++){sc.onActivity(a->ready.set(!a.busy&&a.survey.corridor!=null));SystemClock.sleep(100);}
+            assertTrue(ready.get());assertTrue(Archive.obj(new File(road,"virtual_walls.json")).getJSONArray("panels").length()>=2);
+        }finally{Archive.remove(project);}
+    }
+    @Test public void externalTextureRecorderRoundtrip()throws Exception{
+        // This tests the exact output shader / EGL recorder on a controlled SurfaceTexture.
+        // It does not impersonate ARCore camera tracking, hardware depth or an actual room.
+        File movie=File.createTempFile("surface",".mp4",ctx.getCacheDir());
+        EGLDisplay d=EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+        int[] n=new int[2];assertTrue(EGL14.eglInitialize(d,n,0,n,1));
+        EGLConfig[] config=new EGLConfig[1];
+        int[] attrs={0x3024,8,0x3023,8,0x3022,8,0x3040,4,0x3033,5,0x3142,1,0x3038};
+        assertTrue(EGL14.eglChooseConfig(d,attrs,0,config,0,1,n,0));assertTrue(n[0]>0);
+        EGLContext context=EGL14.eglCreateContext(d,config[0],EGL14.EGL_NO_CONTEXT,new int[]{0x3098,2,0x3038},0);
+        EGLSurface surface=EGL14.eglCreatePbufferSurface(d,config[0],new int[]{0x3057,100,0x3056,100,0x3038},0);
+        assertTrue(EGL14.eglMakeCurrent(d,surface,surface,context));
+        SpaceGl shader=new SpaceGl();shader.init();shader.uv.put(new float[]{0,0,1,0,0,1,1,1});
+        SurfaceTexture texture=new SurfaceTexture(shader.texture);texture.setDefaultBufferSize(320,180);Surface producer=new Surface(texture);
+        SpaceGl.Video video=new SpaceGl.Video();String failure;
+        try{
+            video.open(movie,true);
+            for(int j=0;j<18;j++){
+                Canvas c=producer.lockCanvas(null);
+                c.drawColor(Color.rgb(12,160+j,24));producer.unlockCanvasAndPost(c);
+                texture.updateTexImage();video.write(shader,1000000000L+j*66666666L);
+                SystemClock.sleep(48);
+            }
+        }finally{
+            failure=video.close();producer.release();texture.release();
+            EGL14.eglMakeCurrent(d,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT);
+            EGL14.eglDestroySurface(d,surface);EGL14.eglDestroyContext(d,context);EGL14.eglTerminate(d);
+        }
+        assertEquals("",failure);assertTrue(movie.length()>0);
+        MediaMetadataRetriever r=new MediaMetadataRetriever();
+        try{
+            r.setDataSource(movie.getPath());Bitmap b=r.getFrameAtTime(0);
+            assertNotNull(b);assertEquals(720,b.getWidth());assertEquals(1280,b.getHeight());
+            int color=b.getPixel(360,640);assertTrue(Color.green(color)>100&&Color.red(color)<65);
+            Log.i("RoadLensCheck","test-only OES fixture -> AVC decoded "+b.getWidth()+"x"+b.getHeight()+" bytes="+movie.length());
+            b.recycle();
+        }finally{r.release();movie.delete();}
+    }
+}
