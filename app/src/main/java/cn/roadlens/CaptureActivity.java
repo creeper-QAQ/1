@@ -36,6 +36,8 @@ public final class CaptureActivity extends ComponentActivity {
     private TextView timer,status,quality,hint,label;
     private Button shutter,done,marker,calibrate;
     private PreviewView preview;
+    private PreviewSurvey survey;
+    private SurfaceOverlay overlay;
     private ProcessCameraProvider provider;
     private CameraCharacteristics cameraInfo;
     private String cameraId,mode,goal="",taskId="",extra="",reason="";
@@ -79,7 +81,13 @@ public final class CaptureActivity extends ComponentActivity {
         });
         telemetry=new Telemetry(this);
         telemetry.open(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED);
-        main.post(tick);
+        main.post(tick);main.post(new Runnable(){
+            public void run(){
+                if(isFinishing()||isDestroyed()||background)return;
+                main.postDelayed(this,80);
+                if(ready)survey.poll(Take.now(),level,telemetry,cameraInfo,started&&encodedBytes>0&&!stopping?take:null,getWindowManager().getDefaultDisplay().getRotation());
+            }
+        });
         io.execute(()->{
             try{
                 JSONObject cfg=Archive.road(road);
@@ -93,9 +101,11 @@ public final class CaptureActivity extends ComponentActivity {
         boolean wide=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout root=wide?ui.row():ui.col();root.setBackgroundColor(INK);
         preview=new PreviewView(this);preview.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
-        preview.setScaleType(PreviewView.ScaleType.FIT_CENTER);preview.setBackgroundColor(Color.BLACK);
+        preview.setScaleType(PreviewView.ScaleType.FILL_CENTER);preview.setBackgroundColor(Color.BLACK);
         FrameLayout frame=new FrameLayout(this);frame.addView(preview,new FrameLayout.LayoutParams(-1,-1));
-        timer=ui.txt("准备中",15,WHITE,true);timer.setBackground(ui.box(0xdd102b28,10));
+        overlay=new SurfaceOverlay(this);frame.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
+        survey=new PreviewSurvey(preview,overlay);
+        timer=ui.txt("准备中",12,WHITE,true);timer.setBackground(ui.box(0xdd102b28,10));
         timer.setPadding(ui.dp(10),ui.dp(5),ui.dp(10),ui.dp(5));
         FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
         pos.setMargins(ui.dp(10),ui.dp(10),0,0);frame.addView(timer,pos);
@@ -105,7 +115,9 @@ public final class CaptureActivity extends ComponentActivity {
         status=ui.txt("正在检查设备",13,WHITE,false);ui.add(panel,status,5);
         quality=ui.txt("等待采样",13,0xffc2d9d2,false);ui.add(panel,quality,4);
         hint=ui.txt("请在允许通行的路面操作",17,AMBER,true);ui.add(panel,hint,8);
-        hint.setMinLines(2);
+        hint.setMinLines(1);
+        TextView legend=ui.txt("橙 待采　蓝 清晰　绿 多视角估计　空白 未知",12,0xffc3e9d4,false);
+        ui.add(panel,legend,4);
         LinearLayout extras=ui.row();ui.add(panel,extras,4);
         calibrate=ui.button("沿路校准相对方向",0xff284d45,WHITE,()->{
             if(telemetry.calibrate())ui.say("已将当前镜头方向记为前方，仅当次相对提示");
@@ -157,7 +169,7 @@ public final class CaptureActivity extends ComponentActivity {
         Preview.Builder p=new Preview.Builder();
         new Camera2Interop.Extender<>(p).setSessionCaptureCallback(new CameraCaptureSession.CaptureCallback(){
             @Override public void onCaptureCompleted(CameraCaptureSession session,CaptureRequest request,TotalCaptureResult result){
-                Take a=take;if(a!=null)a.camera(result);
+                survey.camera(result);Take a=take;if(a!=null)a.camera(result);
             }
         });
         Preview use=p.build();use.setSurfaceProvider(preview.getSurfaceProvider());
@@ -413,7 +425,7 @@ public final class CaptureActivity extends ComponentActivity {
                     end(retryPending,"未收到有效视频数据");return;
                 }
             }else{
-                timer.setText(String.format(Locale.CHINA,"● %02d:%02d  ·  %s  ·  %d 样本%s",seconds/60,seconds%60,
+                timer.setText(String.format(Locale.CHINA,"● %02d:%02d  ·  %s  · %d%s",seconds/60,seconds%60,
                     Archive.bytes(encodedBytes),a.count,level>=2?"  降频":road.getUsableSpace()<600L*1024*1024?"  存储偏低":""));
                 if(t-lastWrite>6000000000L){end(false,"视频写入停滞，请检查原片");return;}
             }
@@ -431,6 +443,7 @@ public final class CaptureActivity extends ComponentActivity {
     }
     @Override protected void onDestroy(){
         main.removeCallbacksAndMessages(null);
+        if(survey!=null)survey.close();
         if(telemetry!=null)telemetry.close();
         if(provider!=null)provider.unbindAll();
         io.shutdown();if(recording==null)analysis.shutdown();
