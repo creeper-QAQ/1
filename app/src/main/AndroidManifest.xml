@@ -7,7 +7,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
-    <application android:label="沿途采集" android:theme="@style/RoadTheme"
+    <application android:label="沿途 · 实景" android:theme="@style/RoadTheme"
         android:icon="@drawable/ic_road" android:allowBackup="false"
         android:supportsRtl="true" android:usesCleartextTraffic="false">
         <activity android:name=".CaptureActivity" android:exported="false"

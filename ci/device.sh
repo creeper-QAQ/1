@@ -35,12 +35,12 @@ done
 timeout 10 adb shell getprop sys.boot_completed | grep -q 1 || { echo "AVD failed to boot"; exit 1; }
 adb shell getprop ro.build.fingerprint
 adb shell input keyevent 82
-timeout 45 adb install -r dist/RoadLens-0.1.0.apk
+timeout 45 adb install -r dist/RoadLens-0.2.0.apk
 timeout 45 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-timeout 45 adb shell am start -W -n cn.roadlens/.MainActivity
+timeout 45 adb shell am start -W -n cn.roadlens.surface/cn.roadlens.MainActivity
 sleep 3
 adb exec-out screencap -p > device-results/home.png
-adb shell am force-stop cn.roadlens
-timeout 150 adb shell am instrument -w -r cn.roadlens.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/result.txt
-adb logcat -d -s RoadLensCheck:I RoadLens:I Recorder:D VideoCapture:D AndroidRuntime:E | tee device-results/measurements.txt
+adb shell am force-stop cn.roadlens.surface
+timeout 210 adb shell am instrument -w -r cn.roadlens.surface.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/result.txt
+adb logcat -d -s RoadLensCheck:I RoadLens:I Surfaces:I AndroidRuntime:E | tee device-results/measurements.txt
 grep -q 'OK (.* test' device-results/result.txt
