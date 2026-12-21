@@ -36,7 +36,10 @@ public class CoverageTest {
         c.plan();assertEquals(Coverage.PASS,c.cells[1][2].raw());assertEquals(stable,c.cells[1][2].id);
         assertNotEquals(Coverage.PASS,c.cells[1][6].raw());
         assertEquals(9,c.json().getJSONArray("cells").length());
-        assertEquals(2,c.open().length());
+        // One partial LEFT sample changes the reason in the middle, splitting its two gaps.
+        assertEquals(4,c.open().length());
+        for(Coverage.Task t:c.tasks)assertNotEquals(2,t.dir);
+        assertEquals(Coverage.WEAK,c.cells[1][6].raw());
     }
     @Test public void turnInPlaceOrReplayCannotPass(){
         Coverage c=start();
