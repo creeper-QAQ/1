@@ -210,7 +210,11 @@ if __name__=="__main__":
     if args.build:
         if not args.folder:
             parser.error("请提供导出根目录")
-        print(Project(args.folder, args.workspace).build()[0])
+        if any(Path(args.folder).glob("roads/*/space_report.json")):
+            from space_glb import rooms
+            print(rooms(args.folder, args.workspace))
+        else:
+            print(Project(args.folder, args.workspace).build()[0])
     else:
         import tkinter as tk
         from tkinter import filedialog, messagebox
@@ -219,6 +223,19 @@ if __name__=="__main__":
         folder = args.folder or filedialog.askdirectory(title="选择手机导出根目录")
         if folder:
             try:
+                if any(Path(folder).glob("roads/*/space_report.json")):
+                    from space_glb import rooms
+                    if not messagebox.askyesno("自由空间", "使用相机照片和深度网格生成 GLB？每个独立坐标系分开保存。模型和嵌入照片可能涉及个人隐私。"):
+                        sys.exit(0)
+                    window.title("沿途 · 自由空间")
+                    tk.Label(window,text="正在核对深度与相机照片，请稍候…",padx=30,pady=25).pack()
+                    window.deiconify()
+                    window.update()
+                    dest = rooms(folder, args.workspace)
+                    messagebox.showinfo("装配完成", "结果已保存至 "+str(dest))
+                    if sys.platform == "win32":
+                        os.startfile(dest)
+                    sys.exit(0)
                 studio = Studio(window, Project(folder, args.workspace))
                 window.deiconify()
                 window.mainloop()
