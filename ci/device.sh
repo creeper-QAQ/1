@@ -8,8 +8,16 @@ image='system-images;android-30;google_apis;x86_64'
 echo "Installing $image"
 timeout 270 sdkmanager 'platform-tools' 'emulator' "$image" > device-results/setup.txt || { tail -c 1200 device-results/setup.txt; exit 1; }
 echo "Starting AVD"
-echo no | avdmanager create avd -n roadlens -k "$image" -d pixel_4 --force
-emulator @roadlens -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back virtualscene -camera-front none -memory 3072 -cores 2 > device-results/emulator.log 2>&1 &
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | avdmanager create avd -n roadlens -k "$image" -d pixel_4 -p "$ANDROID_AVD_HOME/roadlens.avd" --force
+test -f "$ANDROID_AVD_HOME/roadlens.avd/config.ini"
+printf 'avd.ini.encoding=UTF-8\npath=%s/roadlens.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/roadlens.ini"
+emulator -list-avds | tee device-results/profiles.txt
+grep -q '^roadlens$' device-results/profiles.txt
+emulator @roadlens -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back virtualscene -camera-front none -memory 3072 -cores 2 > device-results/emulator.log 2>&1 &
 emu=$!
 cleanup() {
   tail -n 25 device-results/emulator.log
@@ -27,9 +35,9 @@ done
 timeout 10 adb shell getprop sys.boot_completed | grep -q 1 || { echo "AVD failed to boot"; exit 1; }
 adb shell getprop ro.build.fingerprint
 adb shell input keyevent 82
-adb install -r -t dist/RoadLens-0.1.0.apk
-adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell am start -W -n cn.roadlens/.MainActivity
+timeout 45 adb install -r -t dist/RoadLens-0.1.0.apk
+timeout 45 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+timeout 45 adb shell am start -W -n cn.roadlens/.MainActivity
 sleep 3
 adb exec-out screencap -p > device-results/home.png
 adb shell am force-stop cn.roadlens
