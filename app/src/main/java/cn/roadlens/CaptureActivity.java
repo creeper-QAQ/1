@@ -38,6 +38,8 @@ public final class CaptureActivity extends ComponentActivity {
     private PreviewView preview;
     private PreviewSurvey survey;
     private SurfaceOverlay overlay;
+    private CampusMap mini;
+    private SurveyMap surveyMap;
     private ProcessCameraProvider provider;
     private CameraCharacteristics cameraInfo;
     private String cameraId,mode,goal="",taskId="",extra="",reason="";
@@ -92,8 +94,9 @@ public final class CaptureActivity extends ComponentActivity {
             try{
                 JSONObject cfg=Archive.road(road);
                 baseline=Archive.review(road,false).c;
+                try{surveyMap=SurveyMap.open(road,baseline);}catch(Exception error){Log.e("RoadLens","map",error);}
                 mode=cfg.getString("quality");fps=cfg.getInt("fps");step=cfg.getInt("cell");vibrate=cfg.getBoolean("vibrate");
-                runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())openCamera();});
+                runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()){mini.set(surveyMap);if(surveyMap==null)ui.say("底图读取异常，仅记录相机和方向");openCamera();}});
             }catch(Exception e){fail("道路数据无法读取",e);}
         });
     }
@@ -105,8 +108,11 @@ public final class CaptureActivity extends ComponentActivity {
         FrameLayout frame=new FrameLayout(this);frame.addView(preview,new FrameLayout.LayoutParams(-1,-1));
         overlay=new SurfaceOverlay(this);frame.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
         survey=new PreviewSurvey(preview,overlay);
+        mini=new CampusMap(this,true);
+        FrameLayout.LayoutParams box=new FrameLayout.LayoutParams(ui.dp(wide?102:108),ui.dp(wide?102:108),Gravity.TOP|Gravity.END);
+        box.setMargins(0,ui.dp(9),ui.dp(9),0);frame.addView(mini,box);
         timer=ui.txt("准备中",12,WHITE,true);timer.setBackground(ui.box(0xdd102b28,10));
-        timer.setPadding(ui.dp(10),ui.dp(5),ui.dp(10),ui.dp(5));
+        timer.setMaxWidth(ui.dp(202));timer.setPadding(ui.dp(10),ui.dp(5),ui.dp(10),ui.dp(5));
         FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
         pos.setMargins(ui.dp(10),ui.dp(10),0,0);frame.addView(timer,pos);
         root.addView(frame,new LinearLayout.LayoutParams(wide?0:-1,wide?-1:0,1));
@@ -259,9 +265,10 @@ public final class CaptureActivity extends ComponentActivity {
                 a.finish(message,desc,reference,step);
                 Coverage revised=Archive.review(road,true).c;
                 boolean readable=Archive.obj(new File(a.dir,"session.json")).optBoolean("readable");
+                if(readable)try{surveyMap=SurveyMap.open(road,revised);}catch(Exception e){Log.w("RoadLens","map refresh",e);}
                 runOnUiThread(()->{
                     if(isDestroyed())return;
-                    recorded=true;baseline=revised;setResult(RESULT_OK);stopping=false;
+                    mini.set(surveyMap);recorded=true;baseline=revised;setResult(RESULT_OK);stopping=false;
                     if(retryPending&&!readable&&!leaving&&!background&&!compatible){
                         // Keep the failed take, with no coverage credit. Retry once using two streams.
                         compatible=true;ready=false;retryPending=false;
@@ -385,6 +392,11 @@ public final class CaptureActivity extends ComponentActivity {
             if(isDestroyed()||isFinishing())return;
             main.postDelayed(this,350);
             long t=Take.now();Sample s=telemetry.sample(t);
+            mini.locate(s,started&&!stopping&&encodedBytes>0);
+            if(ready){
+                String focus=mini.guidance();
+                label.setText((goal.isEmpty()?focus.isEmpty()?"现场采集":focus:goal+(focus.isEmpty()?"":" · "+focus))+"  ·  "+currentMode);
+            }
             if(s.located()){
                 if(initial==null)initial=s.fix;
                 if(Double.isNaN(approxBearing)&&Route.distance(initial,s.fix)>Math.max(10,2*s.fix.accuracy))

@@ -1,0 +1,146 @@
+package cn.roadlens;
+
+import org.json.*;
+import java.io.*;
+import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import static java.lang.Math.*;
+
+/** The imported base stays fixed so a changed vertex order cannot silently re-label old photos. */
+final class SurveyMap {
+    final Campus map;
+    final File road;
+    final boolean imported;
+    final Set<String> confirmed=new HashSet<>();
+    final Map<Campus.Edge,LinkedHashSet<String>> tasks=new HashMap<>();
+    final ArrayList<Campus.V> trace=new ArrayList<>();
+    Campus.Plan plan;
+    boolean fill;
+    int start;
+    int unmatched;
+    String target="";
+    SurveyMap(File road,Campus m,boolean imported){this.road=road;map=m;this.imported=imported;}
+    static File base(File road){return new File(road.getParentFile().getParentFile(),"campus.geojson");}
+    static void install(File road,InputStream stream)throws Exception{
+        if(base(road).exists())throw new IOException("当前项目已绑定底图。为保留立面编号，更换底图请新建项目");
+        if(stream==null)throw new IOException("无法打开文件");
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        byte[] buf=new byte[16384];int n;
+        while((n=stream.read(buf))!=-1){if(out.size()+n>4*1024*1024)throw new IOException("地图请拆分到 4 MB 内");out.write(buf,0,n);}
+        String data=new String(out.toByteArray(),StandardCharsets.UTF_8).trim();
+        if(data.startsWith("\ufeff"))data=data.substring(1);
+        Campus.parse(new JSONObject(data));
+        Archive.write(base(road),data);
+        File f=new File(road,"itinerary.json");
+        if(f.exists())Archive.write(f,"{}");
+    }
+    static SurveyMap open(File road,Coverage c)throws Exception{
+        boolean imported=base(road).exists();
+        Campus m=imported?Campus.parse(Archive.obj(base(road))):new Campus();
+        if(m.roads.isEmpty()&&c.route!=null){
+            Route r=c.route;
+            JSONArray line=new JSONArray();
+            for(Route.Point pt:r.points)line.put(new JSONArray().put(r.lon+pt.x/Route.M/cos(toRadians(r.lat))).put(r.lat+pt.y/Route.M));
+            m.line(line,"reference","首遍轨迹",new JSONObject());
+        }
+        SurveyMap data=new SurveyMap(road,m,imported);
+        File settings=new File(road,"itinerary.json");
+        JSONObject cfg=settings.isFile()?Archive.obj(settings):new JSONObject();
+        data.start=cfg.optInt("start",0);
+        data.fill=cfg.optBoolean("fill",c.route!=null);
+        data.target=cfg.optString("target","");
+        for(File other:Archive.dirs(road.getParentFile())){
+            boolean here=other.equals(road);
+            if(!here&&!imported)continue;
+            for(File take:Archive.takes(other)){
+                File meta=new File(take,"session.json"),samples=new File(take,"quality_samples.csv");
+                if(!meta.exists()||!Archive.usable(take,Archive.obj(meta)))continue;
+                File idx=new File(take,"references/index.json");
+                if(idx.isFile()){
+                    JSONArray j=Archive.obj(idx).optJSONArray("frames");
+                    for(int i=0;j!=null&&i<j.length();i++){
+                        JSONObject item=j.getJSONObject(i);
+                        if(item.optString("state").equals("confirmed"))data.confirmed.add(item.optString("face"));
+                    }
+                }
+                if(!samples.isFile()||!m.anchored)continue;
+                try(BufferedReader r=Files.newBufferedReader(samples.toPath())){
+                    r.readLine();String line;Route.Fix last=null;
+                    while((line=r.readLine())!=null){
+                        Sample s;
+                        try{s=Sample.parse(take.getName(),line);}catch(Exception ignore){continue;}
+                        if(!s.located())continue;
+                        if(last!=null&&Route.distance(last,s.fix)>max(8,(s.fix.ns-last.ns)/1e9*3+max(last.accuracy,s.fix.accuracy)))continue;
+                        if(last==null||s.fix.ns>last.ns){
+                            if(here)data.trace.add(m.point(s.fix.lat,s.fix.lon));
+                            last=s.fix;
+                        }
+                        m.observe(s,true);
+                    }
+                }
+            }
+            Coverage cov=here?c:Archive.review(other,false).c;
+            if(cov.route!=null)for(Campus.Edge e:m.roads){
+                for(double t:new double[]{.18,.5,.82}){
+                    Route.Projection p=cov.route.project(new Route.Fix(1,m.lat+(e.a.y+(e.b.y-e.a.y)*t)/Route.M,
+                        m.lon+(e.a.x+(e.b.x-e.a.x)*t)/Route.M/cos(toRadians(m.lat)),1,1));
+                    if(p==null||p.ambiguous)continue;
+                    for(Coverage.Task task:cov.tasks)if(task.first<=p.index&&task.last>=p.index){
+                        e.missing=true;
+                        data.tasks.computeIfAbsent(e,k->new LinkedHashSet<>()).add(task.title);
+                    }
+                }
+            }
+        }
+        data.compute();return data;
+    }
+    Campus.Edge vantage(Campus.Wall w){
+        double best=Double.POSITIVE_INFINITY;Campus.Edge choice=null;
+        double x=(w.a.x+w.b.x)/2,y=(w.a.y+w.b.y)/2;
+        for(Campus.Edge e:map.roads){
+            double a=(e.a.x+e.b.x)/2,b=(e.a.y+e.b.y)/2,d=hypot(a-x,b-y);
+            if(d<4||d>110)continue;
+            double az=Route.angle(x-a,y-b);
+            double cosView=cos(toRadians(az+180-w.normal));if(cosView<.45)continue;
+            double score=abs(d-max(12,w.len))+(1-cosView)*25;
+            if(score<best&&map.ray(a,b,az,0,null)==w){choice=e;best=score;}
+        }
+        return choice;
+    }
+    void compute(){
+        for(Campus.Edge e:map.roads)e.missing=tasks.containsKey(e);
+        unmatched=0;
+        if(fill)for(Campus.Wall w:map.walls){
+            if(confirmed.contains(w.id)||!target.isEmpty()&&!target.equals(w.id))continue;
+            if(target.isEmpty()&&map.walls.size()*(long)map.roads.size()>150000){unmatched++;continue;}
+            Campus.Edge e=vantage(w);
+            if(e!=null)e.missing=true;else unmatched++;
+        }
+        plan=map.plan(start,fill);
+    }
+    void save()throws Exception{
+        JSONArray stops=new JSONArray();
+        for(int i=0;i<plan.route.size();i++){
+            Campus.Edge e=plan.route.get(i);stops.put(new JSONObject().put("edge",e.id).put("from",plan.via.get(i).xy())
+                .put("to",plan.via.get(i+1).xy()).put("observedBins",Integer.bitCount(e.clear)).put("walkedBins",Integer.bitCount(e.walked))
+                .put("directionTasks",new JSONArray(tasks.getOrDefault(e,new LinkedHashSet<>()))));
+        }
+        Archive.save(new File(road,"itinerary.json"),new JSONObject().put("start",start).put("fill",fill)
+            .put("target",target).put("unreachable",plan.unreachable).put("steps",stops).put("metres",plan.metres));
+        if(map.anchored)Archive.save(new File(road,"scene.json"),map.scene().put("confirmedReferenceFaces",new JSONArray(confirmed))
+           .put("roadSource",imported&&map.roads.stream().noneMatch(e->e.id.startsWith("road/reference/"))?"map":"firstWalk"));
+    }
+    String steps(){
+        StringBuilder b=new StringBuilder();String previous="";
+        for(int i=0;i<plan.route.size();i++){
+            Campus.Edge e=plan.route.get(i);Campus.V a=plan.via.get(i),v=plan.via.get(i+1);
+            String d=new String[]{"北","东北","东","东南","南","西南","西","西北"}[Route.sector(Route.angle(v.x-a.x,v.y-a.y),0)];
+            String text=e.name+" 向"+d;
+            if(!previous.equals(text)||tasks.containsKey(e))b.append("\n").append(i+1).append("  ").append(text);
+            if(tasks.containsKey(e))b.append(" · ").append(String.join(" / ",tasks.get(e)));
+            previous=text;
+        }
+        return b.toString();
+    }
+}

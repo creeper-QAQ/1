@@ -56,6 +56,23 @@ public class CameraFlowTest {
         assertTrue("no encoded data after retry",click(sc,"标记路段",30));
         SystemClock.sleep(6000);
     }
+    @Test public void mapToItineraryAndActivity()throws Exception{
+        File root=Archive.dir(ctx.getFilesDir(),"projects"),project=Archive.create(root,"project","CI");
+        File road=Archive.create(new File(project,"roads"),"road","test");
+        String content="{\"type\":\"FeatureCollection\",\"features\":[{\"id\":\"A\",\"geometry\":{\"type\":\"Polygon\",\"coordinates\":[[[0,0],[0.0002,0],[0.0002,0.0002],[0,0.0002],[0,0]]]}},{\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[0,-0.0001],[0.0002,-0.0001]]}}]}";
+        try{
+            SurveyMap.install(road,new ByteArrayInputStream(content.getBytes("UTF-8")));
+            SurveyMap data=SurveyMap.open(road,Archive.review(road,true).c);
+            assertNotNull(data.vantage(data.map.walls.get(0)));
+            data.save();assertEquals(4,Archive.obj(new File(road,"scene.json")).getJSONArray("walls").length());
+            assertTrue(data.plan.metres>20);
+            try(ActivityScenario<MainActivity> sc=ActivityScenario.launch(MainActivity.class)){
+                sc.onActivity(a->{a.road=road;a.survey=data;a.mapPage();assertNotNull(find(a.getWindow().getDecorView(),"规划补拍"));});
+                SystemClock.sleep(600);
+                sc.onActivity(a->{a.gallery();assertNotNull(find(a.getWindow().getDecorView(),"建模参考图库"));});
+            }
+        }finally{Archive.remove(project);}
+    }
     @Test public void launchAndShowProjectHome(){
         try(ActivityScenario<MainActivity> sc=ActivityScenario.launch(MainActivity.class)){
             sc.onActivity(a->assertNotNull(find(a.getWindow().getDecorView(),"道路项目")));
@@ -79,7 +96,7 @@ public class CameraFlowTest {
         }
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
         File[] dirs=Archive.takes(road);assertTrue(dirs.length==2||dirs.length==3);
-        int successful=0,failed=0;
+        int successful=0,failed=0,live=0;
         for(File dir:dirs){
             JSONObject j=Archive.obj(new File(dir,"session.json"));
             JSONObject diagnostics=Archive.obj(new File(dir,"diagnostics.json"));
@@ -90,6 +107,19 @@ public class CameraFlowTest {
                 continue;
             }
             successful++;
+            int rows=Archive.read(new File(dir,"surface.csv")).split("\n").length-1;
+            live+=rows;
+            int n=References.extract(dir,new Campus());
+            assertTrue(References.index(dir).isFile());
+            Log.i("RoadLensCheck","preview rows="+rows+" extracted="+n+" index="+Archive.obj(References.index(dir)).optInt("decodedAttempts"));
+            if(n>0){
+                JSONObject first=Archive.obj(References.index(dir)).getJSONArray("frames").getJSONObject(0);
+                References.Item item=new References.Item(dir,first);
+                assertTrue(item.photo.length()>100);assertEquals("pending",first.getString("state"));
+                References.tag(item,"confirmed","paving","","paving");
+                assertEquals("confirmed",Archive.obj(References.index(dir)).getJSONArray("frames").getJSONObject(0).getString("state"));
+                assertEquals(0,References.extract(dir,new Campus()));
+            }
             assertTrue("no analysis samples",diagnostics.optInt("samples")>=2);
             assertTrue("no camera metadata",diagnostics.optInt("cameraResults")>0);
             assertTrue(Archive.read(new File(dir,"marks.csv")).split("\n").length>=2);
@@ -101,7 +131,12 @@ public class CameraFlowTest {
             }finally{mmr.release();}
         }
         assertEquals("require two real decodable MP4 takes",2,successful);
+        assertTrue("no actual preview samples",live>0);
         Archive.Review report=Archive.review(road,true);
+        SurveyMap.open(road,report.c).save();
+        Exporter none=new Exporter(ctx.getContentResolver(),(f,a,b)->{});
+        none.prepare(road,false,false,true);
+        for(Exporter.Item x:none.files)assertFalse(x.name.endsWith(".jpg")||x.name.endsWith(".mp4"));
         assertEquals(failed,report.broken);
         assertEquals(2,report.activeTakes);assertTrue(report.c.total>=4);
         assertEquals("no GNSS route injected",0,report.c.denominator());

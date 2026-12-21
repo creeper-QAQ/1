@@ -28,10 +28,17 @@ final class Exporter {
     void prepare(File road,boolean movies,boolean photos,boolean data)throws IOException{
         if(data){
             include(new File(road.getParentFile().getParentFile(),"project.json"),"project.json");
+            include(SurveyMap.base(road),"campus.geojson");
             collect(road,"roads/"+road.getName(),movies,photos);
         }else{
             include(new File(road,"report.md"),"report.md");
             if(movies)for(File take:Archive.takes(road))include(new File(take,"video.mp4"),take.getName()+".mp4");
+        }
+    }
+    void withProject(File road)throws IOException{
+        for(File other:Archive.dirs(road.getParentFile()))if(!other.equals(road))for(File take:Archive.takes(other)){
+            File dir=new File(take,"references");
+            if(dir.isDirectory())collect(dir,"roads/"+other.getName()+"/sessions/"+take.getName()+"/references",false,true);
         }
     }
     private void collect(File dir,String path,boolean movies,boolean photos)throws IOException{
@@ -39,7 +46,7 @@ final class Exporter {
         Arrays.sort(all,Comparator.comparing(File::getName));
         for(File f:all){
             String name=f.getName();
-            if(name.endsWith(".tmp")||name.startsWith(".")||(!photos&&name.equals("keyframes"))||
+            if(name.endsWith(".tmp")||name.startsWith(".")||(!photos&&(name.equals("keyframes")||name.endsWith(".jpg")))||
                (!movies&&name.endsWith(".mp4")))continue;
             if(f.isDirectory())collect(f,path+"/"+name,movies,photos);
             else include(f,path+"/"+name);
