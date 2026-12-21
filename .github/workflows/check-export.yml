@@ -14,3 +14,24 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tools/test_verify_export.py -v
+      - name: Check scene builder and interactive review
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-tk python3-pil.imagetk python3-numpy xvfb xauth
+          GLB_CHECK=validation xvfb-run -a /usr/bin/python3 tools/test_scene.py -v
+      - name: Khronos glTF validation
+        run: |
+          npm install --no-audit --ignore-scripts --no-fund gltf-validator@2.0.0-dev.3.10
+          node - <<'JS'
+          const fs = require('fs'), gl = require('gltf-validator')
+          const files = fs.readdirSync('validation').filter(f => f.endsWith('.glb'))
+          if (files.length !== 3) throw Error(files)
+          Promise.all(files.map(async f => {
+            const r = await gl.validateBytes(new Uint8Array(fs.readFileSync('validation/'+f)))
+            console.log(f, r.issues.numErrors, 'errors', r.issues.numWarnings, 'warnings')
+            if (r.issues.numErrors || r.issues.numWarnings) {
+              console.log(r.issues.messages.slice(0,6))
+              process.exitCode=1
+            }
+          })).catch(e=> { console.log(e);process.exitCode=1 })
+          JS
