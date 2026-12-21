@@ -11,7 +11,7 @@ APK=app/build/outputs/apk/debug/app-debug.apk
 "$BT/aapt" dump badging "$APK" > manifest.txt
 head -n 28 manifest.txt
 if grep -qE 'android.permission.(INTERNET|RECORD_AUDIO|MANAGE_EXTERNAL_STORAGE|ACCESS_BACKGROUND_LOCATION)' manifest.txt; then exit 3; fi
-if [ -f app/src/main/java/cn/roadlens/CaptureActivity.java ]; then
+if [ -f app/src/main/java/cn/roadlens/MainActivity.java ]; then
     grep -q "launchable-activity: name='cn.roadlens.MainActivity'" manifest.txt
     mkdir -p dist
     cp "$APK" dist/RoadLens-0.1.0.apk
