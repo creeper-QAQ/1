@@ -1,0 +1,7 @@
+RoadLens · 沿途采集
+
+Uses AndroidX Activity, CameraX (Camera2, lifecycle, video and view) and DocumentFile.
+Copyright The Android Open Source Project. Licensed under Apache License 2.0.
+See Apache-2.0.txt and packaged AndroidX notices. Dependency versions are in app/build.gradle.
+Framework APIs are provided by Android. No OpenCamera-Sensors, MARS Logger,
+OpenVINS or OpenCV sources or binaries are included.

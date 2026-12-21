@@ -28,7 +28,10 @@ public class CoverageTest {
     }
     @Test public void gapReverseAndRealRecheck()throws Exception{
         Coverage c=start();
-        for(int i=1;i<36;i++)if(i<11||i>25)c.place(a(i,90,i));
+        for(int i=1;i<36;i++){
+            if(i<11||i>25)c.place(a(i,90,i));
+            else c.place(a(i,135,i)); // The road itself is observed, just not the target side.
+        }
         c.plan();assertEquals(Coverage.NONE,c.cells[1][2].raw());
         String stable=c.cells[1][2].id;
         c.place(a(19,270,55));c.plan();assertEquals(Coverage.NONE,c.cells[1][2].raw());
@@ -55,9 +58,13 @@ public class CoverageTest {
         s=a(4,90,4);s.fix=fix(4,20,s.ns,2,1);c.place(s);
         s=a(4,90,5);s.ns+=4_000_000_000L;c.place(s);
         s=a(4,90,6);s.headingError=30;c.place(s);c.plan();
-        assertEquals(3,c.offRoad);assertEquals(1,c.noHeading);assertEquals(3,c.counts[Coverage.UNKNOWN]);
+        assertEquals(3,c.offRoad);assertEquals(1,c.noHeading);assertEquals(9,c.counts[Coverage.UNKNOWN]);
         Coverage missing=new Coverage(null,7,Collections.emptySet());missing.place(s);missing.plan();
         assertEquals(0,missing.denominator());assertEquals(1,missing.notPlaced.size());
+    }
+    @Test public void rejectAlongRoadTeleportEvenWithSmallReportedError(){
+        Coverage c=start();c.place(a(1,0,1));c.place(a(28,0,2));c.plan();
+        assertEquals(1,c.jumps);assertEquals(Coverage.UNKNOWN,c.cells[2][0].raw());
     }
     @Test public void qualityAndManualExemption(){
         Coverage c=start();Sample s=a(3,90,4);s.issue="过暗";c.place(s);c.plan();

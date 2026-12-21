@@ -18,5 +18,6 @@ if [ -f app/src/main/java/cn/roadlens/MainActivity.java ]; then
     cp manifest.txt signature.txt dist/
     git rev-parse HEAD > dist/revision.txt
     cp -r app/build/test-results/testDebugUnitTest dist/tests
+    cp app/src/main/assets/NOTICE.txt app/src/main/assets/Apache-2.0.txt dist/
     (cd dist && sha256sum *.apk | tee SHA256SUMS)
 fi

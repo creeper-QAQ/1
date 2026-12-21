@@ -248,7 +248,7 @@ public final class MainActivity extends ComponentActivity {
         row(body,u.light("录像记录  "+Archive.takes(road).length,()->show("takes")),u.light("导出数据",()->show("export")));
         LinearLayout health=u.card(body);u.title(health,"采样与可信度");
         u.info(health,"原片可读 "+review.activeTakes+" 段　异常 "+review.broken+" 段\n画质采样 "+c.total+" 帧　数据行异常 "+c.invalidRows+
-            "\n未定位或离路 "+c.offRoad+"　路口歧义 "+c.ambiguous+"\n方向存疑 "+c.noHeading+"　重复帧不增加有效位置");
+            "\n未定位或离路 "+c.offRoad+"　路口歧义 "+c.ambiguous+"　跳点 "+c.jumps+"\n方向存疑 "+c.noHeading+"　重复帧不增加有效位置");
         if(c.route!=null)u.info(health,"参考线只覆盖首遍可靠定位的范围，路外、首尾缺失部分不会自动推算。若方向有误，可从录像记录重新选定参考线。");
         if(review.broken>0)u.add(health,u.button("检查异常录像",RED,WHITE,()->show("takes")),8);
         u.info(body,"录制偏好 "+settings.optString("quality")+" · "+(settings.optInt("fps")==0?"自动帧率":"30 fps")+" · 原始无声 MP4");

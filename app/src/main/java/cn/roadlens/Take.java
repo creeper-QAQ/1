@@ -81,7 +81,7 @@ final class Take {
     void camera(TotalCaptureResult result){
         long ts=now();
         if(started==0||closed)return;
-        String physical=Build.VERSION.SDK_INT>=28?value(result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)):"";
+        String physical=Build.VERSION.SDK_INT>=29?value(result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)):"";
         line("camera_frames",ts+","+result.getFrameNumber()+","+value(result.get(CaptureResult.SENSOR_TIMESTAMP))+","+
              value(result.get(CaptureResult.SENSOR_EXPOSURE_TIME))+","+value(result.get(CaptureResult.SENSOR_SENSITIVITY))+","+
              value(result.get(CaptureResult.LENS_FOCAL_LENGTH))+","+value(result.get(CaptureResult.LENS_FOCUS_DISTANCE))+","+

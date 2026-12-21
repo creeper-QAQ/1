@@ -43,6 +43,8 @@ public final class CaptureActivity extends ComponentActivity {
     private boolean vibrate,fallback,ready,leaving,stopping,started,shouldPause,recorded,preparing;
     private volatile boolean copying;
     private volatile long lastRead,lastResult;
+    private long inactiveSince;
+    private int observedMask;
     private long lastBuzz,lastTip,startedRequest,confirmTime,lastCheck;
     private String lastWarning="",candidate="";
     private int repeatWarning,level;
@@ -181,12 +183,12 @@ public final class CaptureActivity extends ComponentActivity {
         if(recording!=null||take!=null||!ready||stopping||preparing)return;
         if(road.getUsableSpace()<270L*1024*1024){ui.say("可用空间不足 270 MB，请先清理");return;}
         if(level>=4){ui.say("系统报告温度过高，请先降温");return;}
-        if(!telemetry.sample(Take.now()).located()&&Take.now()-confirmTime>5000000000L){
+        if(!telemetry.sample(Take.now()).located()&&(confirmTime==0||Take.now()-confirmTime>5000000000L)){
             confirmTime=Take.now();hint.setText("定位不稳，5 秒内再点一次可仅按时间记录");return;
         }
         preparing=true;enable(false);shutter.setText("正在启动");done.setText("结束");
         leaving=false;shouldPause=false;initial=null;approxBearing=Double.NaN;lastRead=0;lastResult=0;
-        lastWarning="";candidate="";repeatWarning=0;reason="";startedRequest=Take.now();
+        lastWarning="";candidate="";repeatWarning=0;reason="";observedMask=0;inactiveSince=0;startedRequest=Take.now();
         try {
             Take a=new Take(road,taskId,currentMode,fps,cameraInfo,cameraId,fallback);take=a;
             FileOutputOptions opts=new FileOutputOptions.Builder(a.video).build();
@@ -220,7 +222,7 @@ public final class CaptureActivity extends ComponentActivity {
     void seal(Take a,String desc){
         started=false;preparing=false;stopping=true;telemetry.take=null;recording=null;take=null;enable(false);
         String message=reason.isEmpty()?"自动结束，请检查原片":reason;
-        boolean reference=baseline.route==null&&taskId.isEmpty();
+        boolean reference=baseline.route==null;
         analysis.execute(()->{
             try{
                 a.finish(message,desc,reference,step);
@@ -302,7 +304,18 @@ public final class CaptureActivity extends ComponentActivity {
         if(!s.located())return "位置不确定，可用「标记路段」留时间点";
         if(!s.headed())return "朝向不确定，请平视并远离磁干扰";
         Route r=baseline.route;
-        if(r==null)return "首遍沿路单向走，避免原地转圈";
+        if(r==null){
+            if(!Double.isFinite(approxBearing))return "首遍沿路单向走，避免原地转圈";
+            long t=Take.now();
+            if(inactiveSince==0)inactiveSince=t;
+            observedMask|=1<<Route.sector(s.az,approxBearing);
+            if(t-inactiveSince>7000000000L){
+                int missing=baseline.mask&~observedMask;
+                if(t-inactiveSince>12000000000L){inactiveSince=t;observedMask=0;}
+                if(missing!=0)return "近期暂未见"+Route.DIR[Integer.numberOfTrailingZeros(missing)]+"方，首遍结束后复核";
+            }
+            return "首遍单向慢走，方向仅为暂估";
+        }
         Route.Projection p=r.project(s.fix);
         if(p==null||p.ambiguous)return "道路归属不清，检查路口或定位";
         int current=Route.sector(s.az,p.bearing);

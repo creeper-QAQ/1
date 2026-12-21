@@ -28,6 +28,13 @@ jobs:
           name: RoadLens-Android
           path: dist/
           if-no-files-found: error
+      - name: Direct Android download
+        uses: actions/upload-artifact@v7
+        if: hashFiles('dist/RoadLens-0.1.0.apk') != ''
+        with:
+          path: dist/RoadLens-0.1.0.apk
+          archive: false
+          if-no-files-found: error
       - name: Exercise camera and storage on API 30
         if: hashFiles('ci/device.sh') != ''
         run: bash ci/device.sh

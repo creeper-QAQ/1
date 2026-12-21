@@ -30,7 +30,7 @@ final class Coverage {
         final String id;
         int attempts,bad,uncertain,duplicates,effective;
         double span;
-        boolean distinct,waived;
+        boolean distinct,waived,unobserved;
         String qualityReason="";
         Sample photo;
         final ArrayList<Evidence> keys=new ArrayList<>();
@@ -58,12 +58,12 @@ final class Coverage {
             }
             if(keys.size()<48)keys.add(fresh);
             else if(!distinct)keys.set(47,fresh);
-            else if(!keys.contains(fresh)&&keys.size()==48)keys.add(fresh);
+            else if(keys.size()==48)keys.add(fresh);
         }
         int raw(){
             if(distinct)return PASS;
             if(effective>0||duplicates>0)return WEAK;
-            if(uncertain>0)return UNKNOWN;
+            if(uncertain>0||unobserved)return UNKNOWN;
             if(bad>0)return POOR;
             return NONE;
         }
@@ -96,7 +96,20 @@ final class Coverage {
     final int[] counts=new int[6];
     final Map<String,Sample> notPlaced=new LinkedHashMap<>();
     final ArrayList<Task> tasks=new ArrayList<>();
-    int total,offRoad,ambiguous,noHeading,invalidRows;
+    int total,offRoad,ambiguous,noHeading,invalidRows,jumps;
+    String recentSession="";
+    Route.Fix recent;
+    private boolean credible(Sample a){
+        if(!a.located())return false;
+        if(!a.session.equals(recentSession)){recentSession=a.session;recent=null;}
+        if(recent!=null){
+            double dt=(a.fix.ns-recent.ns)/1e9;
+            if(dt<0||dt<=7 && Route.distance(recent,a.fix)>Math.max(6,3*dt+Math.max(a.fix.accuracy,recent.accuracy))){
+                jumps++;return false;
+            }
+        }
+        recent=a.fix;return true;
+    }
     Coverage(Route r,int mask,Set<String> waive){
         this.route=r;this.mask=mask;
         int n=r==null?0:r.count;
@@ -108,7 +121,7 @@ final class Coverage {
     }
     void place(Sample a){
         total++;
-        Route.Projection p=route!=null&&a.located()?route.project(a.fix):null;
+        Route.Projection p=route!=null&&credible(a)?route.project(a.fix):null;
         if(p==null||p.ambiguous){
             if(p==null)offRoad++;else ambiguous++;
             Sample prior=notPlaced.get(a.session);
@@ -142,6 +155,7 @@ final class Coverage {
             Task active=null;
             for(Cell[] row:cells){
                 Cell c=row[d];if(c==null)continue;
+                c.unobserved=nearby[c.i]==null&&c.attempts==0;
                 int s=c.state();counts[s]++;
                 if(s==PASS||s==WAIVED){active=null;continue;}
                 if(active==null||active.state!=s||!active.why.equals(c.reason())){
@@ -183,7 +197,7 @@ final class Coverage {
           .put("denominator",denominator()).put("passed",counts[PASS]).put("waived",counts[WAIVED])
           .put("unknown",counts[UNKNOWN]).put("unplacedReferences",review).put("samples",total)
           .put("unplaced",offRoad).put("ambiguous",ambiguous).put("badHeading",noHeading)
-          .put("corruptRows",invalidRows).put("reference",route==null?JSONObject.NULL:route.json());
+          .put("positionJumps",jumps).put("corruptRows",invalidRows).put("reference",route==null?JSONObject.NULL:route.json());
     }
     JSONArray open()throws JSONException{
         JSONArray result=new JSONArray();for(Task t:tasks)result.put(t.json());return result;

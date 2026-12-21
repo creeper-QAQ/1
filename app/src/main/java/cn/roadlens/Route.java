@@ -98,7 +98,7 @@ final class Route {
     Projection project(Fix f){
         if(f==null||!f.good()||2*f.accuracy>step)return null;
         double x=east(f.lon),y=north(f.lat);
-        double best=Double.POSITIVE_INFINITY, other=Double.POSITIVE_INFINITY;
+        double best=Double.POSITIVE_INFINITY;
         int chosen=-1;
         Projection q=new Projection();
         for(int i=1;i<points.size();i++){
@@ -107,15 +107,14 @@ final class Route {
             double t=max(0,min(1,((x-a.x)*dx+(y-a.y)*dy)/(len*len)));
             double d=hypot(x-a.x-t*dx,y-a.y-t*dy);
             if(d<best){
-                if(chosen>=0 && i-chosen>1)other=min(other,best);
                 chosen=i;best=d;q.s=a.s+t*len;
                 q.d=copySign(d,(x-a.x)*dy-(y-a.y)*dx);
                 q.bearing=angle(dx,dy);
-            } else if(abs(i-chosen)>1)other=min(other,d);
+            }
         }
         if(chosen<0 || best>min(10,4+f.accuracy))return null;
         // Explicitly recheck all non-neighbouring legs and corners near the fix.
-        other=Double.POSITIVE_INFINITY;
+        double other=Double.POSITIVE_INFINITY;
         for(int i=1;i<points.size();i++){
             if(i==chosen)continue;
             Point a=points.get(i-1),b=points.get(i);
