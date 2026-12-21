@@ -76,7 +76,7 @@ final class SpaceGl {
         EGLSurface movie;
         Surface sink;
         int w,h,frames;
-        long base;
+        long base,encoderOrigin,lastPresentation;
         boolean running;
         void open(File target,boolean portrait)throws Exception{
             w=portrait?720:1280;h=portrait?1280:720;
@@ -100,10 +100,13 @@ final class SpaceGl {
             if(!EGL14.eglMakeCurrent(display,movie,movie,ctx))throw new IOException("无法切换到编码器");
             try{
                 shader.camera(w,h);
-                if(frames==0)base=timestamp;
-                if(!EGLExt.eglPresentationTimeANDROID(display,movie,timestamp-base)||!EGL14.eglSwapBuffers(display,movie))
+                // Stagefright can discard samples older than MediaRecorder.start().
+                // Anchor camera deltas to the running monotonic clock, not zero.
+                if(frames==0){base=timestamp;encoderOrigin=System.nanoTime();}
+                long pts=Math.max(lastPresentation+1000L,encoderOrigin+(timestamp-base));
+                if(!EGLExt.eglPresentationTimeANDROID(display,movie,pts)||!EGL14.eglSwapBuffers(display,movie))
                     throw new IOException("编码表面写入失败");
-                frames++;
+                lastPresentation=pts;frames++;
             }finally{
                 if(!EGL14.eglMakeCurrent(display,back,back,ctx))throw new IOException("无法恢复取景");
             }
