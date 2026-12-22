@@ -20,6 +20,8 @@ public final class SpaceReviewActivity extends ComponentActivity {
     final ExecutorService io=Executors.newSingleThreadExecutor();
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);ui=new Ui(this);
+        File input=new File(getIntent().getStringExtra("file"));
+        boolean overview=input.getName().equals("overview.ply");
         LinearLayout root=ui.col();root.setBackgroundColor(INK);
         LinearLayout top=ui.row();ui.add(root,top,5);
         ui.flex(top,ui.button("‹  返回",INK,LIME,this::finish));
@@ -33,7 +35,12 @@ public final class SpaceReviewActivity extends ComponentActivity {
             mode.setText(screen.first?"绕物查看":"第一人称");
             tip.setText(screen.first?"拖动转向 · 按住前进或后退 · 仅虚拟查看":"单指旋转 · 双指缩放 · 空白处缺少几何");
         });
-        ui.flex(row,mode);ui.flex(row,ui.light("观察证据",()->{screen.evidence=!screen.evidence;screen.requestRender();
+        ui.flex(row,mode);
+        File strict=new File(input.getParentFile(),"room.ply");
+        if(overview&&strict.isFile()){
+            ui.flex(row,ui.light("复核网格",()->startActivity(new android.content.Intent(this,SpaceReviewActivity.class)
+                .putExtra("file",strict.getAbsolutePath()))));
+        }else if(!overview)ui.flex(row,ui.light("观察证据",()->{screen.evidence=!screen.evidence;screen.requestRender();
             tip.setText(screen.evidence?"青绿为不同视角 · 蓝色为重复观察":"采样颜色 · 空白处缺少几何");}));
         ui.flex(row,ui.button("复位",0xff28504a,WHITE,screen::reset));
         LinearLayout walk=ui.row();ui.add(root,walk,6);
@@ -48,8 +55,8 @@ public final class SpaceReviewActivity extends ComponentActivity {
         setContentView(root);ui.inset(root);
         io.execute(()->{
             try{
-                RoomMesh.Model model=RoomMesh.Model.read(new File(getIntent().getStringExtra("file")));
-                runOnUiThread(()->{if(isDestroyed())return;screen.model=model;screen.reset();title.setText(model.n/3+" 个三角面");});
+                RoomMesh.Model model=RoomMesh.Model.read(input);
+                runOnUiThread(()->{if(isDestroyed())return;screen.model=model;screen.reset();title.setText((overview?"速览估计 · ":"复核 · ")+model.n/3+" 面");});
             }catch(Exception|OutOfMemoryError ex){runOnUiThread(()->{ui.say("网格无法读取");finish();});}
         });
     }

@@ -140,7 +140,7 @@ public final class MainActivity extends ComponentActivity {
         File[] projects=Archive.dirs(root);
         if(projects.length==0){
             LinearLayout p=u.card(body);u.title(p,"第一次扫描");
-            u.info(p,"对准有纹理的表面，缓慢横移。青绿网格代表多角度观察，留白处需要核对。\n\n沿线任务可导入步行线，或先录一段单向轨迹，再选择起终点布置两侧虚拟墙。");
+            u.info(p,"对准有纹理的表面，缓慢横移。白色是估计轮廓，蓝色有采样，青绿有多角度证据。暂停可查看空间速览。\n\n沿线任务可导入步行线，或先录一段单向轨迹，再选择起终点布置两侧虚拟墙。");
         }
         for(int k=projects.length-1;k>=0;k--){
             File project=projects[k];
@@ -280,6 +280,9 @@ public final class MainActivity extends ComponentActivity {
         switch(where){case "map":mapPage();break;case "refs":gallery();break;case "tasks":tasks();break;case "matrix":matrix();break;case "takes":takes();break;
             case "export":exportPage();break;default:roadPage();}
     }
+    void openOverview(File dir){
+        startActivity(new Intent(this,SpaceReviewActivity.class).putExtra("file",new File(dir,"overview.ply").getAbsolutePath()));
+    }
     void openModel(File dir){
         startActivity(new Intent(this,SpaceReviewActivity.class).putExtra("file",new File(dir,"room.ply").getAbsolutePath()));
     }
@@ -287,16 +290,20 @@ public final class MainActivity extends ComponentActivity {
         beginPage("road","自由采集   /   无需定位",Archive.obj(new File(road.getParentFile().getParentFile(),"project.json")).optString("name"));
         JSONObject report=Archive.obj(new File(road,"space_report.json"));
         LinearLayout main=u.card(body);main.setBackground(u.box(INK,18));
-        u.add(main,u.txt(report.optInt("readable")+" 段原片      "+report.optInt("models")+" 份网格",20,WHITE,true),2);
+        u.add(main,u.txt(report.optInt("readable")+" 段原片      "+report.optInt("models")+" 份空间快照",20,WHITE,true),2);
         u.add(main,u.txt("画质合格样本 "+report.optInt("clear")+" / "+report.optInt("samples")+"　·　样本数不代表面积",13,0xffc8dfd7,false),7);
         u.add(main,u.txt(report.optString("comparison"),13,LIME,false),4);
-        String id=report.optString("lastModel");
+        String id=report.optString("lastModel"),sketch=report.optString("lastOverview");
+        if(!sketch.isEmpty()){
+            File overview=new File(new File(road,"sessions"),sketch);
+            u.add(main,u.button("空间速览  ·  估计 "+report.optInt("lastOverviewFaces")+" 面",LIME,INK,()->openOverview(overview)),12);
+        }
         if(!id.isEmpty()){
             File last=new File(new File(road,"sessions"),id);
-            u.add(main,u.button("三维回看  ·  "+report.optInt("lastFaces")+" 个三角面",LIME,INK,()->openModel(last)),12);
+            u.add(main,u.button((sketch.isEmpty()||id.equals(sketch)?"复核网格":"其他片段的复核网格")+"  ·  "+report.optInt("lastFaces")+" 面",PALE,INK,()->openModel(last)),12);
         }
-        row(main,u.button("深度扫描",id.isEmpty()?LIME:PALE,INK,()->launchFree(true)),u.button("普通取景",0xff315850,WHITE,()->launchFree(false)));
-        u.info(body,"同一取景中暂停再继续，可累积到当前空间。退出后重新扫描会另建坐标系。普通取景只记录视频和局部纹理证据。");
+        row(main,u.button("深度扫描",id.isEmpty()&&sketch.isEmpty()?LIME:PALE,INK,()->launchFree(true)),u.button("普通取景",0xff315850,WHITE,()->launchFree(false)));
+        u.info(body,"速览用平滑深度估计形状，复核网格只收录重复观测的三角面。暂停后继续可累积，退出后另建坐标系。普通取景只记录视频和局部纹理证据。");
         if(!note.isEmpty()){u.info(body,note);note="";}
         JSONArray a=report.getJSONArray("takes");
         if(a.length()>0){
@@ -637,7 +644,8 @@ public final class MainActivity extends ComponentActivity {
             try{
                 JSONObject info=Archive.obj(new File(take,"session.json"));
                 u.title(p,takeName(take));
-                if(new File(take,"room.ply").isFile())row(p,u.primary("三维回看",()->openModel(take)));
+                if(new File(take,"overview.ply").isFile())row(p,u.primary("空间速览 · 估计",()->openOverview(take)));
+                if(new File(take,"room.ply").isFile())row(p,u.light("复核网格",()->openModel(take)));
                 if(c.route!=null&&c.route.source.equals(take.getName()))u.info(p,"✓ 当前道路的参考首遍");
                 u.info(p,info.optString("status")+"  ·  "+Archive.bytes(new File(take,"video.mp4").length()));
                 if(info.optBoolean("readable"))u.info(p,info.optInt("width")+" × "+info.optInt("height")+"　"+
@@ -674,7 +682,7 @@ public final class MainActivity extends ComponentActivity {
         beginPage("export","本地文件选择器",free()?"导出空间":"导出这条道路");
         u.info(body,free()?"网格和贴图可能包含人脸、车牌及室内隐私。未自动打码。导出到可信本地目录后，可用电脑工作台装配带贴图的 GLB。":"默认包含位置、底图和影像，含待审与排除图。人脸和车牌未自动打码。仅导出到可信本地目录。每次新建独立目录，原始 MP4 不会重编码。");
         LinearLayout p=u.card(body);u.title(p,"始终包含可读报告");
-        CheckBox data=check(p,free()?"彩色 PLY（含可辨认细节）、位姿与日志":"轨迹、时间戳、虚拟墙和方向证据",options[0]);
+        CheckBox data=check(p,free()?"彩色 PLY（速览与复核）、位姿与日志":"轨迹、时间戳、虚拟墙和方向证据",options[0]);
         CheckBox videos=check(p,"全部原始视频",options[1]);
         CheckBox pics=check(p,free()?"建模 JPG 和逐帧贴图素材":"本路缩略图和原片提取的建模 JPG",options[2]&&options[0]);
         CheckBox all=check(p,"附带同项目其他道路的参考图与归档位置",projectRefs);

@@ -49,7 +49,7 @@ final class SpaceGl {
         background=program("attribute vec2 p,tex; varying vec2 uv; void main(){gl_Position=vec4(p,0.,1.);uv=tex;}",
           "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 uv; uniform samplerExternalOES scene; void main(){gl_FragColor=texture2D(scene,uv);}");
         wire=program("attribute vec4 vertex; uniform mat4 clip; varying float state; void main(){gl_Position=clip*vec4(vertex.xyz,1.);state=vertex.w;}",
-          "precision mediump float; varying float state; void main(){gl_FragColor=state>2.5?vec4(.55,1.,.86,.78):state>1.5?vec4(.9,.98,1.,.43):state>.5?vec4(.46,.84,1.,.25):vec4(1.,.71,.31,.20);}");
+          "precision mediump float; varying float state; void main(){gl_FragColor=state>2.5?vec4(.28,1.,.79,.94):state>1.5?vec4(.62,.88,1.,.76):state>.5?vec4(.68,.87,1.,.62):state>-.5?vec4(.97,1.,1.,.38):vec4(1.,.7,.27,.22);}");
     }
     void sync(Frame f){
         f.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,corners,Coordinates2d.TEXTURE_NORMALIZED,coords);
@@ -66,13 +66,18 @@ final class SpaceGl {
         attr(background,"p",quad,2,0,0);attr(background,"tex",uv,2,0,0);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
         glDisableVertexAttribArray(glGetAttribLocation(background,"p"));glDisableVertexAttribArray(glGetAttribLocation(background,"tex"));
     }
-    void stage(RoomMesh.Scan s,RoomMesh.Overlay o){
+    void edges(float[] xyz,int[] ids,int i,int state){
+        for(int j=0;j<3;j++)for(int t=0;t<2;t++){
+            int q=ids[3*i+(j+t)%3]*3;
+            segments.put(xyz[q]).put(xyz[q+1]).put(xyz[q+2]).put(state);
+        }
+    }
+    void stage(RoomMesh.Scan s,RoomMesh.Overlay o,RoomOverview overview,boolean collected){
         segments.clear();
-        for(int i=0;i<o.n;i++){
-            for(int j=0;j<3;j++)for(int t=0;t<2;t++){
-                int q=o.ids[3*i+(j+t)%3]*3;
-                segments.put(s.xyz[q]).put(s.xyz[q+1]).put(s.xyz[q+2]).put(o.states[i]);
-            }
+        for(int i=0;i<overview.visible;i++)edges(overview.xyz,overview.indices,overview.live[i],overview.level[i]);
+        for(int i=0;i<o.n;i++)if(!overview.covered[i]){
+            int state=o.states[i];
+            edges(s.xyz,o.ids,i,state==0&&!collected?-1:state);
         }
         count=segments.position()/4;
     }
@@ -81,7 +86,7 @@ final class SpaceGl {
         if(count==0)return;
         glBindBuffer(GL_ARRAY_BUFFER,0);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glUseProgram(wire);
         glUniformMatrix4fv(glGetUniformLocation(wire,"clip"),1,false,mvp,0);
-        attr(wire,"vertex",segments,4,0,0);glLineWidth(1.35f);glDrawArrays(GL_LINES,0,count);
+        attr(wire,"vertex",segments,4,0,0);glLineWidth(width>=1000?2f:1.35f);glDrawArrays(GL_LINES,0,count);
         glDisableVertexAttribArray(glGetAttribLocation(wire,"vertex"));glDisable(GL_BLEND);
     }
     static final class Video {

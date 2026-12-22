@@ -20,7 +20,8 @@ final class DepthSamples {
     }
     final int w,h;
     final float[] ndc,uv,cpu;
-    long lastRaw=-1;
+    long lastRaw=-1,lastDense=-1;
+    boolean denseFresh;
     static int channel(int a){return max(0,min(255,a));}
     DepthSamples(boolean portrait){
         w=portrait?32:56;h=portrait?56:32;
@@ -45,11 +46,20 @@ final class DepthSamples {
         CameraIntrinsics in=f.getCamera().getImageIntrinsics();
         float[] center=in.getPrincipalPoint(),focus=in.getFocalLength();
         RoomMesh.Scan out=new RoomMesh.Scan(w,h,local,t);
-        try(Image dep=f.acquireDepthImage16Bits();Image raw=f.acquireRawDepthImage16Bits();Image conf=f.acquireRawDepthConfidenceImage()){
+        fresh=false;denseFresh=false;
+        Image raw=null,conf=null;
+        try(Image dep=f.acquireDepthImage16Bits()){
             int dw=dep.getWidth(),dh=dep.getHeight();
-            if(dw!=raw.getWidth()||dh!=raw.getHeight()||dw!=conf.getWidth()||dh!=conf.getHeight())throw new IllegalStateException("深度尺寸不一致");
-            fresh=raw.getTimestamp()!=lastRaw;lastRaw=raw.getTimestamp();
-            Plane values=new Plane(dep,0),measured=new Plane(raw,0),certainty=new Plane(conf,0);
+            denseFresh=dep.getTimestamp()!=lastDense;lastDense=dep.getTimestamp();
+            Plane values=new Plane(dep,0),measured=null,certainty=null;
+            try{
+                raw=f.acquireRawDepthImage16Bits();
+                conf=f.acquireRawDepthConfidenceImage();
+                if(raw.getWidth()==conf.getWidth()&&raw.getHeight()==conf.getHeight()){
+                    measured=new Plane(raw,0);certainty=new Plane(conf,0);
+                    fresh=raw.getTimestamp()!=lastRaw;lastRaw=raw.getTimestamp();
+                }
+            }catch(NotYetAvailableException ignored){/* Estimated shape only. */}
             Plane yp=new Plane(photo,0),up=new Plane(photo,1),vp=new Plane(photo,2);
             for(int i=0;i<w*h;i++){
                 int a=i*2,x=(int)(uv[a]*dw),y=(int)(uv[a+1]*dh),u=(int)cpu[a],v=(int)cpu[a+1];
@@ -58,8 +68,11 @@ final class DepthSamples {
                 int l=yp.byteAt(u,v),cb=up.byteAt(u/2,v/2)-128,cr=vp.byteAt(u/2,v/2)-128;
                 int rgb=(channel(l+(359*cr>>8))<<16)|(channel(l-((88*cb+183*cr)>>8))<<8)|channel(l+(454*cb>>8));
                 out.sample(i,mm*.001f,(cpu[a]-center[0])/focus[0],(cpu[a+1]-center[1])/focus[1],rgb,
-                    l>18&&l<240&&support(measured,certainty,x,y,dw,dh,mm));
+                    l>18&&l<240&&measured!=null&&support(measured,certainty,
+                       (int)(uv[a]*raw.getWidth()),(int)(uv[a+1]*raw.getHeight()),raw.getWidth(),raw.getHeight(),mm));
             }
+        }finally{
+            if(conf!=null)conf.close();if(raw!=null)raw.close();
         }
         return out;
     }

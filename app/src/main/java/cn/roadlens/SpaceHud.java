@@ -8,7 +8,15 @@ import static java.lang.Math.*;
 /** Top-down observations and a world-projected target in the live view. */
 final class SpaceHud extends View {
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final float unit;
-    final Bitmap map=Bitmap.createBitmap(220,220,Bitmap.Config.ARGB_8888);
+    static final int ORIGIN=384,SCALE=16;
+    final Bitmap map=Bitmap.createBitmap(2*ORIGIN,2*ORIGIN,Bitmap.Config.ARGB_8888);
+    final Rect crop=new Rect();
+    final RectF box=new RectF();
+    int radius=24;
+    void include(float x,float z){
+        float span=max(abs(x-ORIGIN),abs(z-ORIGIN));
+        if(span<ORIGIN)radius=min(ORIGIN,max(radius,(int)ceil(1.12f*span)+2));
+    }
     final Canvas ink=new Canvas(map);
     float tx,ty,cx,cz,dx,dz;
     long stamp;boolean has,tracking;
@@ -17,13 +25,18 @@ final class SpaceHud extends View {
         stamp=Take.now();tx=x;ty=y;has=x>0&&y>0&&x<1&&y<1;
         tracking=pose!=null;
         if(tracking){
-            cx=110+pose[12]*13;cz=110+pose[14]*13;dx=-pose[8];dz=-pose[10];
-            if(recording&&s!=null){
-                p.setStyle(Paint.Style.FILL);p.setStrokeWidth(1);
-                for(int i=0;i<s.depth.length;i+=2)if(s.supported[i]){
-                    p.setColor(0x7461e1c7);ink.drawPoint(110+s.xyz[i*3]*13,110+s.xyz[i*3+2]*13,p);
+            cx=ORIGIN+pose[12]*SCALE;cz=ORIGIN+pose[14]*SCALE;dx=-pose[8];dz=-pose[10];
+            include(cx,cz);
+            if(recording&&s!=null&&o!=null){
+                p.setStyle(Paint.Style.FILL);p.setStrokeWidth(1.35f);
+                for(int i=0;i<s.depth.length;i+=2)if(s.depth[i]>0){
+                    float mx=ORIGIN+s.xyz[i*3]*SCALE,mz=ORIGIN+s.xyz[i*3+2]*SCALE;
+                    include(mx,mz);
+                    int state=o.vertexState[i];
+                    p.setColor(state>=3?0xe339e7ba:state>=1?0x7e99d8ff:0x2fe3efef);
+                    ink.drawPoint(mx,mz,p);
                 }
-                p.setColor(0xfffbf1a0);ink.drawCircle(cx,cz,1.2f,p);
+                p.setColor(0xfffbf1a0);ink.drawCircle(cx,cz,.85f,p);
             }
         }
         invalidate();postInvalidateDelayed(480);
@@ -34,10 +47,12 @@ final class SpaceHud extends View {
         style(0x7c102021,2);c.drawCircle(x,y,9*d,p);style(0xe0ffffff,1);c.drawCircle(x,y,9*d,p);
         long age=Take.now()-stamp;
         if(tracking&&age<475000000L){
-            RectF box=new RectF(w-103*d,58*d,w-12*d,149*d);
-            style(0xc812292a,0);c.drawRoundRect(box,14*d,14*d,p);c.drawBitmap(map,null,box,p);
-            if(cx>=0&&cx<=220&&cz>=0&&cz<=220){
-                float a=box.left+cx*box.width()/220,b=box.top+cz*box.height()/220;
+            box.set(w-103*d,58*d,w-12*d,149*d);
+            style(0xc812292a,0);c.drawRoundRect(box,14*d,14*d,p);
+            crop.set(ORIGIN-radius,ORIGIN-radius,ORIGIN+radius,ORIGIN+radius);
+            style(Color.WHITE,0);p.setFilterBitmap(true);c.drawBitmap(map,crop,box,p);
+            if(cx>=crop.left&&cx<crop.right&&cz>=crop.top&&cz<crop.bottom){
+                float a=box.left+(cx-crop.left)*box.width()/crop.width(),b=box.top+(cz-crop.top)*box.height()/crop.height();
                 style(0xfffbf1a0,1.8f);c.drawLine(a,b,a+dx*11*d,b+dz*11*d,p);style(Color.WHITE,0);c.drawCircle(a,b,3*d,p);
             }
             if(has){

@@ -52,11 +52,11 @@ final class RoomMesh {
     }
     static final class Overlay {
         final int w,h;
-        final int[] ids,states;
+        final int[] ids,states,vertexState;
         int n,seen,raw,confirmed,goal=-1;
         float[] goal3;
         Overlay(int w,int h){
-            this.w=w;this.h=h;ids=new int[w*h*6];states=new int[w*h*2];
+            this.w=w;this.h=h;ids=new int[w*h*6];states=new int[w*h*2];vertexState=new int[w*h];
         }
         float u(int k){return (k%w+.5f)/w;}
         float v(int k){return (k/w+.5f)/h;}
@@ -93,7 +93,7 @@ final class RoomMesh {
                     }
                 }
             }
-            view[i]=v;
+            view[i]=v;o.vertexState[i]=v==null?0:v.varied?3:v.views>1?2:1;
             if(v!=null&&v.varied){o.confirmed++;continue;}
             float u=o.u(i),t=o.v(i);
             if(u<.1||u>.9||t<.18||t>.76||u>.67&&t<.35)continue;

@@ -114,6 +114,32 @@ public class SpaceFlowTest {
             assertTrue(ready.get());assertTrue(Archive.obj(new File(road,"virtual_walls.json")).getJSONArray("panels").length()>=2);
         }finally{Archive.remove(project);}
     }
+    static RoomOverview sketch(){
+        RoomMesh.Scan frame=new RoomMesh.Scan(32,56,new float[]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},1000);
+        for(int i=0;i<32*56;i++)frame.sample(i,2,(i%32+.5f)/16-1,(i/32+.5f)/28-1,0x6bcbae,false);
+        RoomOverview sketch=new RoomOverview();
+        sketch.update(frame,new RoomMesh().apply(frame,false),new float[]{1,0,0,0,0,1,0,0,0,0,-1,-1,0,0,-.1f,0},true);
+        return sketch;
+    }
+    @Test public void overviewWithoutRawHasNoEvidenceButton()throws Exception{
+        File dir=java.nio.file.Files.createTempDirectory(ctx.getCacheDir().toPath(),"estimate").toFile();
+        File file=new File(dir,"overview.ply");RoomOverview sketch=sketch();sketch.save(file);
+        Intent intent=new Intent(ctx,SpaceReviewActivity.class).putExtra("file",file.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try(ActivityScenario<SpaceReviewActivity> sc=ActivityScenario.launch(intent)){
+            AtomicBoolean ready=new AtomicBoolean();
+            for(int n=0;n<40&&!ready.get();n++){
+                sc.onActivity(a->ready.set(a.screen.model!=null));SystemClock.sleep(100);
+            }
+            assertTrue(ready.get());
+            sc.onActivity(a->{
+                assertEquals(sketch.faces*3,a.screen.model.n);
+                View root=a.getWindow().getDecorView();
+                assertNull(CameraFlowTest.find(root,"观察证据"));
+                assertNull(CameraFlowTest.find(root,"复核网格"));
+                assertTrue(CameraFlowTest.find(root,"第一人称").performClick());
+            });
+        }finally{Archive.remove(dir);}
+    }
     // Reuse the real encoded test movie, with test-only geometry, to exercise the
     // MP4 inspector, cumulative/independent review, and the actual export selection.
     private void checkDepthArchive(File movie)throws Exception{
@@ -122,27 +148,36 @@ public class SpaceFlowTest {
             File road=Archive.create(new File(project,"roads"),"road","test");
             Archive.save(new File(road,"road.json"),Archive.road(road).put("free",true));
             File sessions=Archive.dir(road,"sessions");
-            for(int n=1;n<=3;n++){
+            RoomOverview sketch=sketch();
+            for(int n=1;n<=4;n++){
                 File take=Archive.dir(sessions,"t"+n);
                 java.nio.file.Files.copy(movie.toPath(),new File(take,"video.mp4").toPath());
                 Movie.inspect(take,"fixture");
-                RoomMesh mesh=grid();mesh.save(new File(take,"room.ply"));
+                RoomMesh mesh=n<4?grid():new RoomMesh();
+                if(n<4)mesh.save(new File(take,"room.ply"));
+                if(n>1)sketch.save(new File(take,"overview.ply"));
                 Archive.save(new File(take,"space.json"),new JSONObject()
-                     .put("scanId",n<3?"a":"b").put("faces",mesh.faces.size()).put("multiAngleVertices",mesh.varied));
+                     .put("scanId",n<3?"a":"b"+n).put("faces",mesh.faces.size()).put("multiAngleVertices",mesh.varied)
+                     .put("overviewFaces",n==1?0:sketch.faces).put("overviewVerified",false));
                 JSONObject report=Archive.obj(SpaceReport.save(road));
                 assertEquals(n,report.getInt("readable"));assertEquals(n,report.getInt("models"));
                 JSONObject last=report.getJSONArray("takes").getJSONObject(n-1);
                 if(n==2)assertEquals(0,last.getInt("newMulti"));else assertFalse(last.has("newMulti"));
+                assertEquals(n==1?"":"t"+n,report.getString("lastOverview"));
+                assertEquals(n==1?0:sketch.faces,report.getInt("lastOverviewFaces"));
+                assertEquals("t"+Math.min(3,n),report.getString("lastModel"));
+                if(n==4)assertTrue(last.getString("suggestion").contains("复核证据不足"));
             }
             Exporter export=new Exporter(ctx.getContentResolver(),(a,b,c)->{});
             export.prepare(road,true,true,true);
-            int videos=0,models=0;
+            int videos=0,models=0,sketches=0;
             for(Exporter.Item item:export.files){
                 if(item.name.endsWith("/room.ply"))models++;
+                if(item.name.endsWith("/overview.ply"))sketches++;
                 if(item.name.endsWith("/video.mp4"))videos++;
             }
-            assertEquals(3,videos);assertEquals(3,models);
-            Log.i("RoadLensCheck","space archive: 3 test clips / 2 anchors, repeated mesh delta=0, export selection OK");
+            assertEquals(4,videos);assertEquals(3,models);assertEquals(3,sketches);
+            Log.i("RoadLensCheck","space archive: 4 test clips / 3 anchors, 3 verified + 3 overview snapshots, repeated mesh delta=0, export selection OK");
         }finally{Archive.remove(project);}
     }
     private static int pixel(int x,int y){
