@@ -121,7 +121,7 @@ public final class MainActivity extends ComponentActivity {
     }
     void home(){
         road=null;review=null;c=null;settings=null;
-        beginPage("home","沿途   /   0.3.2   本地工作区","空间采集");
+        beginPage("home","沿途   /   0.3.3   本地工作区","空间采集");
         u.info(body,"房间、展厅、庭院、街道，都可以从这里开始。");
         LinearLayout quick=u.card(body);quick.setBackground(u.box(INK,19));
         u.add(quick,u.txt("自由空间",21,LIME,true),1);

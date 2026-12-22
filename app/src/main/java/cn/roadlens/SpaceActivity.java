@@ -34,7 +34,17 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
     Telemetry telemetry;
     Ui ui;GLSurfaceView glView;SpaceHud hud;
     TextView title,tip,detail;
-    Button shutter,exit,mark;
+    Button shutter,exit,mark,source;
+    volatile boolean compatibility;
+    int blackChecks,checksLeft=6,cpuFrames;
+    long lastCheck,missingCpuAt;
+    void chooseSource(boolean useCpu){
+        compatibility=useCpu;
+        runOnUiThread(()->{if(!isDestroyed()){
+            source.setText(useCpu?"画面 · 兼容":"画面 · 标准");
+            ui.say(useCpu?"已切换到相机 YUV 画面，细节和帧率可能降低":"已切换到标准相机纹理");
+        }});
+    }
     volatile File pausedMesh;
     volatile boolean betweenClips;
     int variedAtStart;
@@ -95,6 +105,10 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
         title.setPadding(ui.dp(13),ui.dp(9),ui.dp(13),ui.dp(9));
         FrameLayout.LayoutParams top=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
         top.setMargins(ui.dp(12),ui.dp(10),0,0);root.addView(title,top);
+        source=ui.button("画面 · 标准",0xe0173232,WHITE,()->chooseSource(!compatibility));
+        source.setTextSize(13);source.setPadding(ui.dp(12),ui.dp(8),ui.dp(12),ui.dp(8));
+        FrameLayout.LayoutParams sourceLp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.TOP);
+        sourceLp.setMargins(0,ui.dp(6),ui.dp(10),0);root.addView(source,sourceLp);
         LinearLayout panel=ui.col();panel.setPadding(ui.dp(13),ui.dp(10),ui.dp(13),ui.dp(12));panel.setBackground(ui.box(0xe5102929,18));
         tip=ui.txt(warningText,16,WHITE,true);panel.addView(tip);
         detail=ui.txt("橙 证据少   白 重复观察   青绿 不同视角",12,0xffc5dfdc,false);ui.add(panel,detail,5);
@@ -160,6 +174,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
         }
     }
     void startRenderer(){
+        checksLeft=6;lastCheck=0;blackChecks=0;
         textureSet=false;geometryAt=0;active=true;
         glView.onResume();glView.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
     }
@@ -187,6 +202,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 Archive.save(cfg,Archive.obj(cfg).put("analysis","ARCore camera Y + depth, approximate time").put("mode","depth"));
                 photos=new SpaceFrames();video=new SpaceGl.Video();video.open(a.video,h>=w);a.begin();telemetry.take=a;
                 stamp=0;analysisAt=0;variedAtStart=mesh.varied;betweenClips=false;
+                checksLeft=6;blackChecks=0;lastCheck=0;cpuFrames=0;
                 runOnUiThread(()->{changing=false;mark.setText("留图");mark.setEnabled(true);shutter.setText("暂停");shutter.setEnabled(true);exit.setText("结束");});
             }catch(Exception ex){
                 Log.e("Space","record",ex);if(take!=null)seal("启动失败");
@@ -225,7 +241,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             mesh.save(new File(a.dir,"room.ply"));
             Archive.save(new File(a.dir,"space.json"),new JSONObject().put("scanId",scanId).put("anchor","local_m")
               .put("photoError",photos==null?"":photos.error).put("acceptedDepthFrames",mesh.frames).put("vertices",mesh.nodes.size()).put("multiAngleVertices",mesh.varied)
-              .put("faces",mesh.faces.size()).put("limitReached",mesh.full).put("cumulative",true).put("submittedFrames",video==null?0:video.frames));
+              .put("faces",mesh.faces.size()).put("limitReached",mesh.full).put("cumulative",true).put("submittedFrames",video==null?0:video.frames).put("yuvFrames",cpuFrames));
         }catch(Exception ex){err+=" "+ex;Log.e("Space","save",ex);}
         try{
             a.finish(err.isEmpty()?why:"本段需检查",err,false,12);
@@ -266,11 +282,11 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             }
             Frame f=session.update();
             if(f.getTimestamp()==0)return;
-            painter.sync(f);painter.camera(w,h);
+            painter.sync(f);
             long now=Take.now();boolean next=f.getTimestamp()!=stamp;
-            if(take!=null&&next){
-                video.write(painter,f.getTimestamp());take.cameraCount++;
-            }
+            boolean send=next&&take!=null;
+            boolean probe=next&&!compatibility&&checksLeft>0&&now-lastCheck>350000000L;
+            if(!compatibility)painter.cpu=false;
             stamp=f.getTimestamp();
             if(!haveFrame){haveFrame=true;ready=true;runOnUiThread(()->shutter.setEnabled(true));}
             com.google.ar.core.Camera camera=f.getCamera();
@@ -289,9 +305,23 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 Matrix.multiplyMM(mv,0,view,0,world,0);Matrix.multiplyMM(clip,0,proj,0,mv,0);
             }
             RoomMesh.Scan scan=null;boolean addToMap=false;
-            if(next&&now-analysisAt>135000000L){
-                analysisAt=now;
+            boolean analyze=next&&now-analysisAt>104000000L;
+            boolean cpuReady=false;
+            if(next&&(analyze||compatibility||probe)){
                 try(Image photo=f.acquireCameraImage()){
+                    if(probe){
+                        lastCheck=now;checksLeft--;
+                        painter.cpu=false;painter.camera(w,h);
+                        boolean mismatch=painter.planes.mismatch(f,photo,painter,w,h);
+                        blackChecks=mismatch?blackChecks+1:0;
+                        if(blackChecks>=2)chooseSource(true);
+                    }
+                    if(compatibility){
+                        painter.planes.receive(f,photo,painter);
+                        painter.cpu=true;cpuReady=true;
+                    }
+                    if(analyze){
+                    analysisAt=now;
                     boolean good=quality(f,photo,now,pose);
                     if(tracked){
                         scan=sampler.depth(f,photo,local,now/1000000L);
@@ -302,9 +332,19 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                         if(take!=null)take.line("depth",now+","+(now-take.started)/1000000+","+current.seen+","+current.raw+","+
                             current.confirmed+","+mesh.nodes.size()+","+mesh.faces.size()+","+accepted);
                     }
+                    }
                 }catch(NotYetAvailableException waiting){warningText="缓慢平移，等待深度";}
             }
-            if(tracked&&now-geometryAt<360000000L)painter.draw(clip);
+            if(compatibility&&next&&!cpuReady){
+                send=false;
+                if(missingCpuAt==0)missingCpuAt=now;
+                if(now-missingCpuAt>1800000000L){
+                    painter.cpu=false;chooseSource(false);checksLeft=0;missingCpuAt=0;
+                }
+            }else if(cpuReady||!compatibility)missingCpuAt=0;
+            painter.present(send?video:null,f.getTimestamp(),w,h);
+            if(send){take.cameraCount++;if(painter.cpu)cpuFrames++;}
+            if(tracked&&now-geometryAt<360000000L)painter.draw(clip,w,h);
             if(now-lastHud>=100000000L){
                 lastHud=now;
                 float x=-1,y=-1;

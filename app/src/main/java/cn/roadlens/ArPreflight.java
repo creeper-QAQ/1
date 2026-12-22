@@ -125,7 +125,7 @@ final class ArPreflight {
         }
     }
     String report(String reason){
-        return "沿途 0.3.2 / Android "+Build.VERSION.RELEASE+" / "+Build.MODEL+
+        return "沿途 0.3.3 / Android "+Build.VERSION.RELEASE+" / "+Build.MODEL+
             "\nAR 服务 "+version+"\n"+codes()+"\nSDK 检测 "+availability+"\n检查阶段 "+stage+
             "\n结果 "+ArCheck.summary(reason,found)+(error.isEmpty()?"":"\n异常 "+error);
     }
@@ -133,7 +133,7 @@ final class ArPreflight {
         ScrollView scroll=new ScrollView(screen);
         scroll.setBackgroundColor(PAPER);scroll.setFillViewport(true);
         LinearLayout box=ui.col();box.setPadding(ui.dp(18),ui.dp(20),ui.dp(18),ui.dp(18));scroll.addView(box);
-        ui.add(box,ui.txt("沿途  /  空间 0.3.2",14,GREEN,true),8);
+        ui.add(box,ui.txt("沿途  /  空间 0.3.3",14,GREEN,true),8);
         ui.add(box,ui.txt("AR 服务检查",26,INK,true),12);
         LinearLayout card=ui.card(box);card.setBackground(ui.box(INK,19));
         boolean running=reason==null;

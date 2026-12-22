@@ -28,6 +28,14 @@ final class SpaceGl {
     }
     static final int OES=GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
     int texture,background,wire;
+    CameraPlanes planes=new CameraPlanes();
+    boolean cpu;
+    void present(Video video,long time,int w,int h)throws IOException{
+        // The two drawables share GL state. Finish encoding first and always redraw
+        // the preview at its native size after switching back from the encoder.
+        if(video!=null)video.write(this,time);
+        camera(w,h);
+    }
     final float[] corners={-1,-1,1,-1,-1,1,1,1},coords=new float[8];
     final FloatBuffer quad=buf(8),uv=buf(8),segments=buf(56*56*2*6*4);
     int count;
@@ -36,7 +44,8 @@ final class SpaceGl {
         glBindTexture(OES,texture);
         glTexParameteri(OES,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(OES,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
         glTexParameteri(OES,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(OES,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-        quad.put(corners);
+        cpu=false;planes=new CameraPlanes();count=0;
+        quad.clear();quad.put(corners);
         background=program("attribute vec2 p,tex; varying vec2 uv; void main(){gl_Position=vec4(p,0.,1.);uv=tex;}",
           "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 uv; uniform samplerExternalOES scene; void main(){gl_FragColor=texture2D(scene,uv);}");
         wire=program("attribute vec4 vertex; uniform mat4 clip; varying float state; void main(){gl_Position=clip*vec4(vertex.xyz,1.);state=vertex.w;}",
@@ -47,8 +56,12 @@ final class SpaceGl {
         uv.clear();uv.put(coords);
     }
     void camera(int w,int h){
-        glViewport(0,0,w,h);glDisable(GL_DEPTH_TEST);glDisable(GL_BLEND);
-        glClear(GL_COLOR_BUFFER_BIT);glUseProgram(background);glActiveTexture(GL_TEXTURE0);glBindTexture(OES,texture);
+        glBindFramebuffer(GL_FRAMEBUFFER,0);glBindBuffer(GL_ARRAY_BUFFER,0);
+        glViewport(0,0,w,h);glDisable(GL_SCISSOR_TEST);glDisable(GL_CULL_FACE);
+        glDisable(GL_DEPTH_TEST);glDisable(GL_BLEND);glColorMask(true,true,true,true);
+        glClear(GL_COLOR_BUFFER_BIT);glActiveTexture(GL_TEXTURE0);
+        if(cpu){planes.draw(quad);return;}
+        glUseProgram(background);glBindTexture(OES,texture);
         glUniform1i(glGetUniformLocation(background,"scene"),0);
         attr(background,"p",quad,2,0,0);attr(background,"tex",uv,2,0,0);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
         glDisableVertexAttribArray(glGetAttribLocation(background,"p"));glDisableVertexAttribArray(glGetAttribLocation(background,"tex"));
@@ -63,9 +76,10 @@ final class SpaceGl {
         }
         count=segments.position()/4;
     }
-    void draw(float[] mvp){
+    void draw(float[] mvp,int width,int height){
+        glViewport(0,0,width,height);
         if(count==0)return;
-        glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glUseProgram(wire);
+        glBindBuffer(GL_ARRAY_BUFFER,0);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glUseProgram(wire);
         glUniformMatrix4fv(glGetUniformLocation(wire,"clip"),1,false,mvp,0);
         attr(wire,"vertex",segments,4,0,0);glLineWidth(1.35f);glDrawArrays(GL_LINES,0,count);
         glDisableVertexAttribArray(glGetAttribLocation(wire,"vertex"));glDisable(GL_BLEND);
@@ -96,6 +110,7 @@ final class SpaceGl {
         }
         void write(SpaceGl shader,long timestamp)throws IOException{
             EGLSurface back=EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW);
+            EGLSurface read=EGL14.eglGetCurrentSurface(EGL14.EGL_READ);
             EGLContext ctx=EGL14.eglGetCurrentContext();
             if(!EGL14.eglMakeCurrent(display,movie,movie,ctx))throw new IOException("无法切换到编码器");
             try{
@@ -108,7 +123,7 @@ final class SpaceGl {
                     throw new IOException("编码表面写入失败");
                 lastPresentation=pts;frames++;
             }finally{
-                if(!EGL14.eglMakeCurrent(display,back,back,ctx))throw new IOException("无法恢复取景");
+                if(!EGL14.eglMakeCurrent(display,back,read,ctx))throw new IOException("无法恢复取景");
             }
         }
         String close(){

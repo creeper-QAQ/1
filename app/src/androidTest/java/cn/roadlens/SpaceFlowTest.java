@@ -145,6 +145,22 @@ public class SpaceFlowTest {
             Log.i("RoadLensCheck","space archive: 3 test clips / 2 anchors, repeated mesh delta=0, export selection OK");
         }finally{Archive.remove(project);}
     }
+    private static int pixel(int x,int y){
+        java.nio.ByteBuffer b=java.nio.ByteBuffer.allocateDirect(4);
+        android.opengl.GLES20.glReadPixels(x,y,1,1,0x1908,0x1401,b);
+        return Color.rgb(b.get(0)&255,b.get(1)&255,b.get(2)&255);
+    }
+    private static void preparePlanes(SpaceGl shader){
+        CameraPlanes planes=shader.planes;
+        planes.init();planes.uv.put(new float[]{0,0,1,0,0,1,1,1});
+        android.opengl.GLES20.glPixelStorei(0x0cf5,1);
+        for(int k=0;k<3;k++){
+            int width=k==0?8:4;java.nio.ByteBuffer p=java.nio.ByteBuffer.allocateDirect(width*width);
+            while(p.hasRemaining())p.put((byte)new int[]{110,76,65}[k]);
+            p.flip();planes.upload(k,width,width,p);
+        }
+        android.opengl.GLES20.glPixelStorei(0x0cf5,4);shader.cpu=true;
+    }
     @Test public void externalTextureRecorderRoundtrip()throws Exception{
         // This tests the exact output shader / EGL recorder on a controlled SurfaceTexture.
         // It does not impersonate ARCore camera tracking, hardware depth or an actual room.
@@ -155,7 +171,7 @@ public class SpaceFlowTest {
         int[] attrs={0x3024,8,0x3023,8,0x3022,8,0x3040,4,0x3033,5,0x3142,1,0x3038};
         assertTrue(EGL14.eglChooseConfig(d,attrs,0,config,0,1,n,0));assertTrue(n[0]>0);
         EGLContext context=EGL14.eglCreateContext(d,config[0],EGL14.EGL_NO_CONTEXT,new int[]{0x3098,2,0x3038},0);
-        EGLSurface surface=EGL14.eglCreatePbufferSurface(d,config[0],new int[]{0x3057,100,0x3056,100,0x3038},0);
+        EGLSurface surface=EGL14.eglCreatePbufferSurface(d,config[0],new int[]{0x3057,1260,0x3056,2240,0x3038},0);
         assertTrue(EGL14.eglMakeCurrent(d,surface,surface,context));
         SpaceGl shader=new SpaceGl();shader.init();shader.uv.put(new float[]{0,0,1,0,0,1,1,1});
         SurfaceTexture texture=new SurfaceTexture(shader.texture);texture.setDefaultBufferSize(320,180);Surface producer=new Surface(texture);
@@ -165,7 +181,25 @@ public class SpaceFlowTest {
             for(int j=0;j<18;j++){
                 Canvas c=producer.lockCanvas(null);
                 c.drawColor(Color.rgb(12,160+j,24));producer.unlockCanvasAndPost(c);
-                texture.updateTexImage();video.write(shader,1000000000L+j*66666666L);
+                texture.updateTexImage();
+                if(j==12)preparePlanes(shader);
+                shader.present(video,1000000000L+j*66666666L,1260,2240);
+                if(j==8||j==15){
+                    int[] viewport=new int[4];
+                    android.opengl.GLES20.glGetIntegerv(0x0BA2,viewport,0);
+                    assertArrayEquals(new int[]{0,0,1260,2240},viewport);
+                    for(int x:new int[]{24,630,1230})for(int y:new int[]{24,1120,2210}){
+                        int col=pixel(x,y);
+                        assertTrue("dark/missing preview "+x+","+y+" "+Integer.toHexString(col),Color.green(col)>95&&Color.red(col)<72);
+                    }
+                    shader.segments.clear();
+                    shader.segments.put(new float[]{.4f,.6f,0,3,.9f,.6f,0,3});shader.count=2;
+                    shader.draw(new float[]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},1260,2240);
+                    boolean found=false;
+                    for(int y=1789;y<=1795;y++)if(Color.blue(pixel(1030,y))>75)found=true;
+                    assertTrue("mesh must appear even beyond the recorder rectangle",found);
+                    Log.i("RoadLensCheck","preview 1260x2240 + recorder 720x1280, 9 pixels and upper-right line OK, YUV="+shader.cpu);
+                }
                 SystemClock.sleep(48);
             }
         }finally{
