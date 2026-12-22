@@ -10,11 +10,12 @@
 
 | 文件 | 含义 |
 | --- | --- |
-| space_report.json、report.md | 自由空间复评。列出可读视频、合格画质样本、累计网格、问题和补拍建议。newMulti 只比较同一 scanId 的前后两份快照 |
-| space.json | 深度片段的 scanId、累计点面数、多角度点、已接纳深度帧、网格容量标志、提交给编码器的帧数和照片异常。编码帧数另查 session.json |
+| space_report.json、report.md | 自由空间复评。列出可读视频、合格画质样本、累计网格、问题和补拍建议。newMulti 只比较同一 scanId 的前后两份快照。models 统计至少有一种网格的片段数，lastOverview 和 lastModel 分别指向最近速览与复核所在的片段，可能不同 |
+| space.json | 深度片段的 scanId、累计点面数、多角度点、已接纳深度帧、网格容量标志、提交给编码器的帧数和照片异常。overviewFaces、overviewVertices、overviewFrames、overviewFull 是速览累计统计，overviewVerified 为 false。yuvFrames 是本段提交给编码器的兼容图像帧数。实际编码帧数另查 session.json |
+| overview.ply | 平滑深度的独立彩色速览，含插值，顶点 state 均为 0。坐标和二进制布局与 room.ply 一致。可单独导入 Blender。不参与多角度统计和工作台 GLB 照片投影 |
 | room.ply | 有足够重复观测时保存的二进制小端 PLY，右手局部坐标，米，Y 轴向上。顶点 xyz、RGB 和 state，0 为单次，1 为重复，2 为多角度。三角形只接纳重复观察过的顶点。保留未连面的顶点，后续快照包含同组前面的观测 |
 | poses.csv | AR 跟踪有效时的稀疏采样。frame_ns 为 CPU 图像时间，elapsed_ns 为本机单调计时，take_ms 为相对片段时间。局部相机位置、xyzw 四元数、像素焦距、主点和 CPU 图像尺寸 |
-| depth.csv | 取景采样点数、原始深度邻域支持数、当前可见多角度点、累计网格和是否通过本帧接纳门槛。未保存完整逐像素深度数据 |
+| depth.csv | 取景采样点数、原始深度邻域支持数、当前可见多角度点、累计复核网格和是否通过复核帧接纳门槛。未保存完整逐像素深度数据 |
 | keyframes/depth_*.jpg 与同名 .json | 每段至多 48 组相机 YUV 转 JPEG。对应相机位姿、内参、列主序 cameraToAnchor 和 anchorToClip、显示区域稀疏 depthMM 数组，0 为无有效值。选择贴图素材时一并输出 |
 | corridor.json | 沿线项目设置。路网两端、按路径方向排序的边、左右距离、墙高、相机高度。坐标原点及端点用于识别路径变化 |
 | virtual_walls.json | `virtual_target_not_surface` 的 panels 含边、侧别、本地东/北端点、从低到高的三格。state 0 缺证据、1 有合格样本、2 多角度。first 和 other 为片段ID@相对毫秒。关闭时仅保留停用标识 |
