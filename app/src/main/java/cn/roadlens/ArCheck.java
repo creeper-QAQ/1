@@ -18,6 +18,13 @@ final class ArCheck {
         if (!"SUPPORTED_INSTALLED".equals(status) && elapsed < SETTLE) return Step.WAIT;
         return Step.VERIFY;
     }
+    // If an update is still required after returning from the store, show the
+    // actionable requirement and keep the underlying exception in diagnostics.
+    static String reason(String availability,String error) {
+        if ("SUPPORTED_APK_TOO_OLD".equals(availability)
+            && "UnavailableUserDeclinedInstallationException".equals(error))return availability;
+        return error;
+    }
     static String summary(String status, boolean found) {
         switch (status) {
             case "DISABLED": return "AR 服务已停用";

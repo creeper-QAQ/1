@@ -4,12 +4,12 @@ android {
     namespace 'cn.roadlens'
     compileSdk 35
     defaultConfig {
-        applicationId 'cn.roadlens.space.ar'
+        applicationId 'cn.roadlens.space.compat'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
         minSdk 26
         targetSdk 35
-        versionCode 4
-        versionName '0.3.1'
+        versionCode 5
+        versionName '0.3.2'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     compileOptions {
@@ -25,7 +25,7 @@ android {
 }
 
 dependencies {
-    implementation 'com.google.ar:core:1.50.0'
+    implementation 'com.google.ar:core:1.49.0'
     implementation 'org.opencv:opencv:4.12.0'
     implementation 'androidx.activity:activity:1.9.3'
     for (component in ['camera-camera2', 'camera-lifecycle', 'camera-video', 'camera-view']) {

@@ -53,9 +53,28 @@ public class SpaceFlowTest {
                     assertNotNull(CameraFlowTest.find(root,"复制诊断信息"));
                     View button=CameraFlowTest.find(root,"重新检测");
                     assertNotNull(button);
-                    Log.i("RoadLensCheck","AR inspector (test emulator) "+a.startup.availability+" "+a.startup.headline.getText());
+                    assertTrue("SDK must declare its own runtime minimum",a.startup.minimumCode>0);
+                    assertTrue(a.startup.report(a.startup.availability).contains(String.valueOf(a.startup.minimumCode)));
+                    if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireAr149"))){
+                        assertEquals("SUPPORTED_INSTALLED",a.startup.availability);
+                        assertTrue(a.startup.version,a.startup.version.startsWith("1.49."));
+                    }
+                    if(a.startup.availability.equals("SUPPORTED_INSTALLED")){
+                        assertTrue(a.startup.installedCode>=a.startup.minimumCode);
+                        assertNotNull(CameraFlowTest.find(root,"进入深度扫描"));
+                    }
+                    Log.i("RoadLensCheck","AR inspector (test emulator) "+a.startup.availability+" "+a.startup.codes()+" "+a.startup.headline.getText());
                     if(retry)assertTrue(button.performClick());
                 });
+            }
+            if("true".equals(androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("requireAr149"))){
+                SystemClock.sleep(550);
+                Bitmap status=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+                if(status!=null){
+                    try(OutputStream output=new FileOutputStream(new File(ctx.getCacheDir(),"ar-check.png"))){
+                        status.compress(Bitmap.CompressFormat.PNG,100,output);
+                    }finally{status.recycle();}
+                }
             }
         }
     }

@@ -25,6 +25,12 @@ public class ArCheckTest {
         assertEquals(VERIFY, ArCheck.next("SUPPORTED_NOT_INSTALLED",false,false,true,4000));
         assertEquals(REQUEST, ArCheck.next("SUPPORTED_INSTALLED",false,false,false,0));
     }
+    @Test public void pendingUpdateSurvivesCancelledStoreReturn() {
+        String cancelled="UnavailableUserDeclinedInstallationException";
+        assertEquals("SUPPORTED_APK_TOO_OLD",ArCheck.reason("SUPPORTED_APK_TOO_OLD",cancelled));
+        assertEquals(cancelled,ArCheck.reason("SUPPORTED_INSTALLED",cancelled));
+        assertEquals("CameraNotAvailableException",ArCheck.reason("SUPPORTED_APK_TOO_OLD","CameraNotAvailableException"));
+    }
     @Test public void cancellationDoesNotAssumeMissingServiceOrUserFault() {
         String error="UnavailableUserDeclinedInstallationException";
         assertTrue(ArCheck.summary(error,true).contains("已安装"));

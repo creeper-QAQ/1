@@ -35,20 +35,37 @@ done
 timeout 10 adb shell getprop sys.boot_completed | grep -q 1 || { echo "AVD failed to boot"; exit 1; }
 adb shell getprop ro.build.fingerprint
 adb shell input keyevent 82
-timeout 45 adb install -r dist/RoadLens-0.3.1.apk
+timeout 45 adb install -r dist/RoadLens-0.3.2.apk
 timeout 45 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-timeout 45 adb shell am start -W -n cn.roadlens.space.ar/cn.roadlens.MainActivity
+timeout 45 adb shell am start -W -n cn.roadlens.space.compat/cn.roadlens.MainActivity
 sleep 3
 adb exec-out screencap -p > device-results/home.png
-adb shell am force-stop cn.roadlens.space.ar
-timeout 210 adb shell am instrument -w -r cn.roadlens.space.ar.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/result.txt
+adb shell am force-stop cn.roadlens.space.compat
+timeout 210 adb shell am instrument -w -r cn.roadlens.space.compat.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/result.txt
 adb logcat -d -s RoadLensCheck:I RoadLens:I Surfaces:I AndroidRuntime:E | tee device-results/measurements.txt
 grep -q 'OK (.* test' device-results/result.txt
 
 # Only the instrumentation fixture in the disposable AVD. Nothing from a user's device.
 mkdir -p "$RUNNER_TEMP/phone-roundtrip"
-adb exec-out run-as cn.roadlens.space.ar tar -cf - -C cache/studio-fixture . | tar -xf - -C "$RUNNER_TEMP/phone-roundtrip"
+adb exec-out run-as cn.roadlens.space.compat tar -cf - -C cache/studio-fixture . | tar -xf - -C "$RUNNER_TEMP/phone-roundtrip"
 python3 tools/verify_export.py "$RUNNER_TEMP/phone-roundtrip"
 python3 -m venv "$RUNNER_TEMP/glb-env"
 "$RUNNER_TEMP/glb-env/bin/python" -m pip -q install -r tools/requirements.txt
 "$RUNNER_TEMP/glb-env/bin/python" tools/roundtrip.py "$RUNNER_TEMP/phone-roundtrip"
+
+# Run the read-only preflight once more with Google's 1.49 emulator service.
+# Never package or publish this external APK. This checks availability only,
+# without opening the AR camera or claiming hardware depth on an AVD.
+ar="$RUNNER_TEMP/google-ar-emulator-149.apk"
+curl --fail --location --retry 2 --max-time 90 -o "$ar" 'https://github.com/google-ar/arcore-android-sdk/releases/download/1.49.0/Google_Play_Services_for_AR_1.49.0_x86_for_emulator.apk'
+bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)
+"$bt/apksigner" verify --print-certs "$ar" > device-results/ar-signature.txt
+"$bt/aapt" dump badging "$ar" | grep '^package: ' | tee device-results/ar-package.txt
+grep -q "name='com.google.ar.core'.*versionName='1.49\." device-results/ar-package.txt
+timeout 60 adb install -r "$ar"
+rm -f "$ar"
+timeout 75 adb shell am instrument -w -r -e requireAr149 true -e class 'cn.roadlens.SpaceFlowTest#serviceInspectorIsReadOnlyAndRetryable' cn.roadlens.space.compat.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/ar-result.txt
+adb logcat -d -s RoadLensCheck:I | grep 'AR inspector' | tee device-results/ar-measurements.txt
+grep -q 'OK (1 test)' device-results/ar-result.txt
+grep -q 'SUPPORTED_INSTALLED' device-results/ar-measurements.txt
+adb exec-out run-as cn.roadlens.space.compat cat cache/ar-check.png > device-results/ar-check.png || true
