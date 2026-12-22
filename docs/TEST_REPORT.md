@@ -1,4 +1,20 @@
-# 沿途 · 空间 0.3.1 测试报告
+# 沿途 · 空间 0.3.2 测试报告
+
+2026-12-22　[Android 源码 e0cd318](https://github.com/creeper-QAQ/1/commit/e0cd31811a28788b48d5c73be331dfe39e14f052)
+
+[RoadLens-0.3.2.apk](https://github.com/creeper-QAQ/1/actions/runs/50959455049/artifacts/17505158297) · [签名与单元测试](https://github.com/creeper-QAQ/1/actions/runs/50959455049/artifacts/17506405128) · [模拟器日志](https://github.com/creeper-QAQ/1/actions/runs/50959455049/artifacts/17505253544) · [Android 构建](https://github.com/creeper-QAQ/1/actions/runs/50959455049)
+
+- Android Debug 签名，apksigner v2 校验通过。安装标识 cn.roadlens.space.compat，版本号 5，最低 API 26，目标 API 35。APK 为 86,931,496 字节，SHA-256 为 `65567ee4113a080485a9b8e65041bcdb8309735448c482c2ca18007af6307620`，与制品和构建清单一致。
+- 静态比较 0.3.1 和 0.3.2 的签名 APK。Google ARCore 最低服务版本码从 251150000 变为 250330000。两版的 6 个 arm64-v8a 原生库都检查了未压缩文件的包内偏移和 ELF LOAD 段对齐，均满足 16 KiB 对齐。这个检查不代表已经在 Android 16 运行过。
+- JVM 33 项通过，含 5 项启动判断测试。新增回归用例检查服务过旧与安装过程取消同时发生时的提示，并确保不会覆盖相机错误。
+- API 30 x86_64 模拟器安装启动成功，9 项仪器测试通过。普通录像两段 720 × 1280，平均约 1.93 与 2.34 fps，均提示帧率偏低。读回 48 个文件、493,754 字节。独立相机纹理编码测试成功解码为 720 × 1280。未安装服务时两次返回 UNKNOWN_ERROR，页面保持可重试状态。
+- 在同一个临时模拟器上安装 [Google 发布的 1.49.0 x86 模拟器服务](https://github.com/google-ar/arcore-android-sdk/releases/tag/1.49.0)，由 aapt 读出服务名 com.google.ar.core，版本名 1.49.250900093，版本码 250900093。再次运行相同的诊断用例，要求 SDK 实际识别到兼容服务。首次和手动重试均返回 SUPPORTED_INSTALLED，读取到最低要求 250330000，并检查到「进入深度扫描」按钮。此次单独复测 1 项通过。证据在模拟器制品的 ar-package.txt、ar-result.txt、ar-measurements.txt 和 ar-check.png 中。外部服务只用于这个临时环境，不包含在应用包内。
+- 该复测没有打开 AR 相机，也没有通过模拟数据构造空间结果。仅说明诊断页面能在此环境中识别对应版本的服务，不能据此推断物理设备深度或会话启动已通过。
+- 本轮未改电脑端。现场还需要核对真实设备 AR 服务的 Android 版本码、厂商软件商店、设备配置、权限、相机、深度和运动追踪。该版允许与 0.3.1 并存，不会迁移已有数据。参见[实地检查](FIELD_TEST.md)和[已知问题](KNOWN_ISSUES.md)。
+
+---
+
+## 0.3.1 历史测试报告
 
 2026-12-22　[应用源码 16a829d](https://github.com/creeper-QAQ/1/commit/16a829d7c1a088b416417afa88f28ceb91cf3bfc) 增加 AR 启动检查和诊断页。
 

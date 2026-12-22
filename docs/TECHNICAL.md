@@ -1,5 +1,18 @@
 # 技术审查与取舍
 
+## 0.3.2 服务版本兼容
+
+[ARCore 的状态说明](https://developers.google.com/ar/reference/java/com/google/ar/core/ArCoreApk.Availability)把设备不支持、未安装与服务过旧分开。SUPPORTED_APK_TOO_OLD 表示服务已安装且系统受支持，应用所需的服务版本高于本机版本。手机商店的展示版本、服务的版本名、Android 版本码、应用引用的 SDK 是不同的信息。
+
+| 应用版本 | 官方 Android SDK 依赖 | 从签名 APK 读取的服务最低版本码 |
+| --- | --- | ---: |
+| 0.3.1 | com.google.ar:core:1.50.0 | 251150000 |
+| 0.3.2 | com.google.ar:core:1.49.0 | 250330000 |
+
+使用 [1.49.0 原厂库](https://github.com/google-ar/arcore-android-sdk/releases/tag/1.49.0)，重新编译取景、深度、姿态和编码功能。保留 SDK 自带的最低值，未重写 com.google.ar.core.min_apk_version。程序通过 PackageManager 分别读出当前用户安装的服务 versionCode 和自身合并清单中的服务最低版本码，两者用于显示诊断。启动决策由官方 API 做出，不把版本号的大小比较当成通过。保留配置下载、相机权限、Session 和实际深度能力检查。
+
+若安装器返回取消且 SDK 最新一次检测仍是服务过旧，界面优先指出更新要求，保留原始异常名供反馈。只有检查页收到 SUPPORTED_INSTALLED 时才提供「进入深度扫描」快捷入口。点击后仍按正常流程新建项目、提示服务说明、按需请求相机并重新检测。
+
 ## 0.3.1 可选 AR 组件启动检查
 
 0.3.0 在进入深度功能时直接请求安装。Google 的 [ArCoreApk 文档](https://developers.google.com/ar/reference/java/com/google/ar/core/ArCoreApk) 要求可选 AR 应用先检查支持状态。[启用指南](https://developers.google.com/ar/develop/java/enable-arcore) 还要求在创建会话之前通过 requestInstall 确认版本和设备配置。商店安装标志不能替代这两步。

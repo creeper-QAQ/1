@@ -2,7 +2,8 @@
 
 | 项目 | 版本与用途 | 许可或说明 |
 | --- | --- | --- |
-| Google ARCore SDK | `com.google.ar:core:1.50.0`，自由空间深度模式。普通模式无需 AR 运行服务 | [官方发布与示例](https://github.com/google-ar/arcore-android-sdk) · [服务条款](https://developers.google.com/ar/develop/terms) · [隐私要求](https://developers.google.com/ar/develop/privacy-requirements)。SDK 二进制和设备服务适用上游条款，示例代码许可另计 |
+| Google ARCore SDK | `com.google.ar:core:1.49.0`，自由空间深度模式。普通模式无需 AR 运行服务 | [官方发布与示例](https://github.com/google-ar/arcore-android-sdk) · [服务条款](https://developers.google.com/ar/develop/terms) · [隐私要求](https://developers.google.com/ar/develop/privacy-requirements)。SDK 二进制和设备服务适用上游条款，示例代码许可另计 |
+| Google Play Services for AR 模拟器版 | 1.49.0，独立仪器测试在临时模拟器内检查服务，不随应用分发 | [Google 官方发行物](https://github.com/google-ar/arcore-android-sdk/releases/tag/1.49.0)与[模拟器指南](https://developers.google.com/ar/develop/java/emulator) |
 | Android EGL、GLES、MediaRecorder 和 MediaExtractor | 取景纹理、H.264 封装、三维回看、读取成片 PTS | 随系统提供，具体编码能力以设备为准 |
 | OpenCV Android | 4.12.0，取景特征与回访匹配 | [OpenCV](https://github.com/opencv/opencv) · Apache-2.0，APK 含原生库 |
 | 桌面 Python | Pillow、NumPy、Tk，版本范围在 tools/requirements.txt | [Pillow](https://github.com/python-pillow/Pillow) 与 [NumPy](https://github.com/numpy/numpy) 按上游各自许可安装 |
