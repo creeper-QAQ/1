@@ -1,17 +1,21 @@
-# 沿途 · 空间　RoadLens 0.3.0
+# 沿途 · 空间　RoadLens 0.3.1
 
 用于房间、物件、展位、庭院、街巷和校园的 Android 采集工具。默认从自由空间开始。视频、画质、观测和补拍记录保存在本机，可以单独导出参考图，也可以使用随源码附带的电脑工作台装配 GLB。
 
-[RoadLens-0.3.0.apk](https://github.com/creeper-QAQ/1/actions/runs/50955415472/artifacts/17504480471) · [签名、清单、JVM 报告](https://github.com/creeper-QAQ/1/actions/runs/50955415472/artifacts/17502883516) · [模拟器记录和启动截图](https://github.com/creeper-QAQ/1/actions/runs/50955415472/artifacts/17504841049) · [构建日志](https://github.com/creeper-QAQ/1/actions/runs/50955415472)
+[RoadLens-0.3.1.apk](https://github.com/creeper-QAQ/1/actions/runs/50957962251/artifacts/17505072100) · [签名与单元测试](https://github.com/creeper-QAQ/1/actions/runs/50957962251/artifacts/17505018562) · [模拟器日志](https://github.com/creeper-QAQ/1/actions/runs/50957962251/artifacts/17504917835) · [Android 构建](https://github.com/creeper-QAQ/1/actions/runs/50957962251)
 
 **[第一次扫描和虚拟墙设置](docs/SPACE.md)　[沿线底图与桌面工作台](docs/STUDIO.md)　[测试报告](docs/TEST_REPORT.md)　[已知问题](docs/KNOWN_ISSUES.md)**
 
 ## 安装
 
-- 试拍版支持 Android 8.0 起的 arm64-v8a、x86_64 系统。调试签名，应用标识 cn.roadlens.space。和旧版可并存，数据相互独立。不要先卸载旧版，旧数据不会自动迁移。导出包暂不能恢复为手机可编辑项目。
-- GitHub 制品需要登录，保留期见构建页面。文件大小 86,915,100 字节，SHA-256 为 `b48ddead18995ac821179b3cf62655f2531c5ef5d406665f8acb48560e3cddc5`。后续构建可能使用不同调试签名。
+- 试拍版支持 Android 8.0 起的 arm64-v8a、x86_64 系统。调试签名，应用标识 cn.roadlens.space.ar。和旧版可并存，数据相互独立。不要先卸载旧版，旧数据不会自动迁移。导出包暂不能恢复为手机可编辑项目。
+- GitHub 制品需要登录，保留期见构建页面。文件大小 86,931,492 字节，SHA-256 为 `173241812ff9f0ff10a01f06a498553dc83bd1940d2ef04a200cedfcdcaeae73`。后续构建可能使用不同调试签名。
 - 应用清单无互联网、录音或后台定位权限。深度扫描另需设备支持 Google Play Services for AR 和 Depth API，服务安装或更新可能需要联网。普通取景和沿线录像不依赖 AR 服务。
 - 已通过模拟器安装、普通录像、空间录像编码路径和文件读回测试。模拟器视频帧率偏低。未在物理手机上验证实景深度、现场投影精度或持续录像性能。请先试拍短片。
+
+## 服务已安装但无法启动深度扫描
+
+回到「沿途 · 空间 0.3.1」，点首页「检查 AR 服务」查看版本和启用状态。服务无需单独打开。确认兼容后返回首页进入「深度扫描」。如果安装流程中断，先等系统完成安装，再点「重新检测」。仍失败时可在出错页面手动复制诊断摘要。具体步骤见[启动检查](docs/SPACE.md)。
 
 ## 选择采集方式
 

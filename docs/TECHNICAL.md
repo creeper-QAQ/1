@@ -1,5 +1,14 @@
 # 技术审查与取舍
 
+## 0.3.1 可选 AR 组件启动检查
+
+0.3.0 在进入深度功能时直接请求安装。Google 的 [ArCoreApk 文档](https://developers.google.com/ar/reference/java/com/google/ar/core/ArCoreApk) 要求可选 AR 应用先检查支持状态。[启用指南](https://developers.google.com/ar/develop/java/enable-arcore) 还要求在创建会话之前通过 requestInstall 确认版本和设备配置。商店安装标志不能替代这两步。
+
+- 读取当前用户下 com.google.ar.core 的版本和是否启用。检测到停用时先指向系统设置。主界面也提供只查询状态的入口。当前 APK 不请求联网权限，系统服务自身的配置或更新可能需要网络。
+- checkAvailability 返回 UNKNOWN_CHECKING 时，前台每 300 毫秒复查，约 8 秒后停止等待。未知、超时、不支持均不拉起安装器。切后台取消待处理回调。只读入口不会调用 requestInstall 或创建相机会话。
+- 进入扫描时仅对 SUPPORTED 系列值发起 requestInstall。安装器返回时若仍显示缺失或过旧，给予约 2.3 秒等待系统刷新，再使用 false 核实结果。若收到 [UnavailableUserDeclinedInstallationException](https://developers.google.com/ar/reference/java/com/google/ar/core/exceptions/UnavailableUserDeclinedInstallationException)，显示中断状态与后续操作。只有明确重试才重新发起请求。
+- 检查通过后再创建会话、查询 isDepthModeSupported、启动相机和取景器。服务状态与实际取景能力分别标注。错误页只在点击时将诊断摘要复制到系统剪贴板。
+
 ## 0.3 通用空间与路径两侧视角
 
 | 技术路线 | 现场价值与成本 | 使用边界 |
