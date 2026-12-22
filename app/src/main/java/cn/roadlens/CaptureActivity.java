@@ -144,9 +144,9 @@ public final class CaptureActivity extends ComponentActivity {
         calibrate=ui.button("沿路校准相对方向",0xff284d45,WHITE,()->{
             if(telemetry.calibrate())ui.say("已将当前镜头方向记为前方，仅当次相对提示");
             else ui.say("相对旋转向量不可用");
-        });ui.flex(extras,calibrate);
-        marker=ui.button("标记路段",0xff284d45,WHITE,()->{
-            Take a=take;if(started&&a!=null){a.mark();marker.setText("已标记 "+a.marks+" 处");}else ui.say("开始录制后，可标记路口和地标");
+        });ui.flex(extras,calibrate);if(free)calibrate.setVisibility(View.GONE);
+        marker=ui.button(free?"标记画面":"标记路段",0xff284d45,WHITE,()->{
+            Take a=take;if(started&&a!=null){a.mark();marker.setText("已标记 "+a.marks+" 处");}else ui.say(free?"开始录制后，可标记重要画面":"开始录制后，可标记路口和地标");
         });ui.flex(extras,marker);
         LinearLayout buttons=ui.row();ui.add(panel,buttons,8);
         shutter=ui.button("准备中",LIME,INK,()->{
@@ -234,8 +234,8 @@ public final class CaptureActivity extends ComponentActivity {
                 if(event instanceof VideoRecordEvent.Start){
                     try{
                         a.begin();started=true;preparing=false;telemetry.take=a;
-                        shutter.setText("等待编码");marker.setText("标记路段");enable(false);
-                        hint.setText("确认视频写入前请停留在起点");
+                        shutter.setText("等待编码");marker.setText(free?"标记画面":"标记路段");enable(false);
+                        hint.setText(free?"确认视频写入前请保持稳定":"确认视频写入前请停留在起点");
                     }catch(Exception e){end(false,"时间记录写入失败");}
                 }else if(event instanceof VideoRecordEvent.Status){
                     long bytes=event.getRecordingStats().getNumBytesRecorded();
@@ -292,7 +292,7 @@ public final class CaptureActivity extends ComponentActivity {
                             provider.unbindAll();fps=0;
                             try{bind("HD",true);}catch(Exception ex){provider.unbindAll();bind("SD",true);}
                             ui.say("上一段没有视频数据，已保留诊断。正在兼容模式重试，请返回起点。");
-                            hint.setText("兼容模式重试 · 请重新拍摄刚才的路段");
+                            hint.setText("兼容模式重试 · 请重新拍摄刚才的片段");
                             autoRestart=true;begin();return;
                         }catch(Exception e){fail("兼容模式启动失败",e);return;}
                     }
@@ -360,7 +360,7 @@ public final class CaptureActivity extends ComponentActivity {
             String match=r.candidates==0?"关联未知":("匹配 "+r.inliers+"/"+r.candidates+" 点");
             quality.setText(String.format(Locale.CHINA,"亮度 %.0f　细节 %.0f　%s　%s",r.mean,r.edge,match,
                 Double.isFinite(s.turn)?Math.round(s.turn)+"°/s":"转速未知"));
-            String warning=r.warning();
+            String warning=free&&r.repeat&&r.issue.isEmpty()?"画面重复，请缓慢改变视角":r.warning();
             if(warning.isEmpty())warning=guide(s);
             if(encodedBytes>0){
                 if(surveyMap!=null&&surveyMap.corridor!=null)surveyMap.corridor.hit(s,true);

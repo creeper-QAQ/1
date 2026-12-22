@@ -34,7 +34,10 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
     Telemetry telemetry;
     Ui ui;GLSurfaceView glView;SpaceHud hud;
     TextView title,tip,detail;
-    Button shutter,exit;
+    Button shutter,exit,mark;
+    volatile File pausedMesh;
+    volatile boolean betweenClips;
+    int variedAtStart;
     volatile boolean active;
     boolean requested,warning,finishing;
     volatile boolean ready,changing;
@@ -95,7 +98,16 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
         tip=ui.txt(warningText,16,WHITE,true);panel.addView(tip);
         detail=ui.txt("橙 证据少   白 重复观察   青绿 不同视角",12,0xffc5dfdc,false);ui.add(panel,detail,5);
         LinearLayout row=ui.row();ui.add(panel,row,9);
-        Button mark=ui.button("留图",0xff264945,WHITE,()->{Take a=take;if(a!=null){a.mark();ui.say("已标记，结束时优先选图");}});
+        mark=ui.button("留图",0xff264945,WHITE,()->{
+            if(changing)return;
+            Take a=take;
+            if(a!=null){a.mark();ui.say("已标记，结束时优先选图");return;}
+            File model=pausedMesh;
+            if(model!=null&&model.isFile()){
+                startActivity(new Intent(this,SpaceReviewActivity.class).putExtra("file",model.getAbsolutePath()));
+            }else ui.say("还没有能回看的三角面，请缓慢横移后再暂停");
+        });
+        mark.setEnabled(false);
         shutter=ui.button("开始扫描",LIME,INK,()->{if(!changing){if(take==null)start();else stop(false);}});
         shutter.setEnabled(false);exit=ui.button("返回",0xff264945,WHITE,()->{if(!changing)stop(true);});
         ui.flex(row,mark);ui.flex(row,shutter);ui.flex(row,exit);
@@ -117,7 +129,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 c.setUpdateMode(Config.UpdateMode.BLOCKING);session.configure(c);
             }
             rotation=getWindowManager().getDefaultDisplay().getRotation();
-            session.resume();active=true;glView.onResume();glView.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+            session.resume();textureSet=false;geometryAt=0;active=true;glView.onResume();glView.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
         }catch(Exception|LinkageError ex){Log.e("Space","resume",ex);problem("AR 服务不可用 · "+ex.getClass().getSimpleName());}
     }
     void problem(String why){
@@ -143,8 +155,8 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 File cfg=new File(a.dir,"camera.json");
                 Archive.save(cfg,Archive.obj(cfg).put("analysis","ARCore camera Y + depth, approximate time").put("mode","depth"));
                 photos=new SpaceFrames();video=new SpaceGl.Video();video.open(a.video,h>=w);a.begin();telemetry.take=a;
-                stamp=0;analysisAt=0;
-                runOnUiThread(()->{changing=false;shutter.setText("暂停");shutter.setEnabled(true);exit.setText("结束");});
+                stamp=0;analysisAt=0;variedAtStart=mesh.varied;betweenClips=false;
+                runOnUiThread(()->{changing=false;mark.setText("留图");mark.setEnabled(true);shutter.setText("暂停");shutter.setEnabled(true);exit.setText("结束");});
             }catch(Exception ex){
                 Log.e("Space","record",ex);if(take!=null)seal("启动失败");
                 changing=false;problem("深度录像启动失败 · "+ex.getClass().getSimpleName());
@@ -155,12 +167,21 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
         if(take==null){if(leave)finish();return;}
         changing=true;finishing=leave;shutter.setEnabled(false);tip.setText("正在保存视频和局部网格…");
         glView.queueEvent(()->{
+            Take part=take;
             boolean ok=seal(leave?"结束扫描":"暂停封段");
+            if(!leave&&part!=null){
+                File ply=new File(part.dir,"room.ply");
+                pausedMesh=ok&&ply.isFile()?ply:null;
+                betweenClips=true;
+            }
             runOnUiThread(()->{
                 if(isDestroyed())return;
                 changing=false;setResult(RESULT_OK);
                 if(!ok)ui.say("本段封装或网格保存异常，返回后请检查");
-                if(leave)finish();else{shutter.setText("继续");shutter.setEnabled(true);exit.setText("完成");}
+                if(leave)finish();else{
+                    mark.setText("三维回看");mark.setEnabled(pausedMesh!=null);
+                    shutter.setText("继续");shutter.setEnabled(true);exit.setText("完成");
+                }
             });
         });
     }
@@ -235,7 +256,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 camera.getViewMatrix(view,0);anchor.getPose().toMatrix(world,0);
                 Matrix.multiplyMM(mv,0,view,0,world,0);Matrix.multiplyMM(clip,0,proj,0,mv,0);
             }
-            RoomMesh.Scan scan=null;
+            RoomMesh.Scan scan=null;boolean addToMap=false;
             if(next&&now-analysisAt>135000000L){
                 analysisAt=now;
                 try(Image photo=f.acquireCameraImage()){
@@ -243,6 +264,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                     if(tracked){
                         scan=sampler.depth(f,photo,local,now/1000000L);
                         boolean accepted=take!=null&&good&&sampler.fresh;
+                        addToMap=accepted;
                         current=mesh.apply(scan,accepted);painter.stage(scan,current);geometryAt=now;
                         if(accepted&&current.raw>=15&&photos!=null)photos.consider(take,scan,photo,camera.getImageIntrinsics(),clip,now);
                         if(take!=null)take.line("depth",now+","+(now-take.started)/1000000+","+current.seen+","+current.raw+","+
@@ -264,14 +286,16 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 long seconds=rec?(now-a.started)/1000000000L:0;
                 String headline=rec?String.format(Locale.CHINA,"● %02d:%02d    %d 个三角面",seconds/60,seconds%60,mesh.faces.size()):"自由空间  ·  "+(tracked?"已定位":"等待跟踪");
                 String hint=mesh.full?"已到局部网格上限，请结束分区":!tracked?"跟踪暂停，回到有纹理的区域":
-                    now-geometryAt>600000000?"缓慢横移，等待深度":!rec?"对准有纹理的表面，点开始扫描":
+                    now-geometryAt>600000000?"缓慢横移，等待深度":!rec?(betweenClips?(pausedMesh==null?"还缺稳定三角面，点继续并缓慢横移":"可先三维回看，再点继续补扫缺口"):"对准有纹理的表面，点开始扫描"):
                     !warningText.isEmpty()?warningText:current==null||current.raw<10?"深度支持弱，移近或改善光线":x<0?"转向相邻区域，检查边界":"保持光球入镜，向侧面移动";
-                String info="白线 重复观察   青绿 多角度   橙 待补  ·  "+mesh.varied+" 点";
+                String info=betweenClips?"本段新增 "+(mesh.varied-variedAtStart)+" 个多角度点 · 已累计 "+mesh.faces.size()+" 面":
+                    "白线 重复观察   青绿 多角度   橙 待补  ·  "+mesh.varied+" 点";
+                boolean plot=addToMap;
                 float ux=x,uy=y;RoomMesh.Scan shown=scan;RoomMesh.Overlay o=current;
                 runOnUiThread(()->{
                     if(isDestroyed())return;
                     title.setText(headline);if(!changing)tip.setText(hint);detail.setText(info);
-                    hud.update(local,shown,o,ux,uy,rec&&shown!=null);
+                    hud.update(local,shown,o,ux,uy,plot&&shown!=null);
                 });
                 if(rec&&seconds%3==0&&now-a.started>3000000000L){
                     if(!a.failure.isEmpty())problem("传感器日志异常");

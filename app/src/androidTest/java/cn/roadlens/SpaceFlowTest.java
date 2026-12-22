@@ -70,6 +70,37 @@ public class SpaceFlowTest {
             assertTrue(ready.get());assertTrue(Archive.obj(new File(road,"virtual_walls.json")).getJSONArray("panels").length()>=2);
         }finally{Archive.remove(project);}
     }
+    // Reuse the real encoded test movie, with test-only geometry, to exercise the
+    // MP4 inspector, cumulative/independent review, and the actual export selection.
+    private void checkDepthArchive(File movie)throws Exception{
+        File project=Archive.create(Archive.dir(ctx.getCacheDir(),"depth-tests"),"project","test");
+        try{
+            File road=Archive.create(new File(project,"roads"),"road","test");
+            Archive.save(new File(road,"road.json"),Archive.road(road).put("free",true));
+            File sessions=Archive.dir(road,"sessions");
+            for(int n=1;n<=3;n++){
+                File take=Archive.dir(sessions,"t"+n);
+                java.nio.file.Files.copy(movie.toPath(),new File(take,"video.mp4").toPath());
+                Movie.inspect(take,"fixture");
+                RoomMesh mesh=grid();mesh.save(new File(take,"room.ply"));
+                Archive.save(new File(take,"space.json"),new JSONObject()
+                     .put("scanId",n<3?"a":"b").put("faces",mesh.faces.size()).put("multiAngleVertices",mesh.varied));
+                JSONObject report=Archive.obj(SpaceReport.save(road));
+                assertEquals(n,report.getInt("readable"));assertEquals(n,report.getInt("models"));
+                JSONObject last=report.getJSONArray("takes").getJSONObject(n-1);
+                if(n==2)assertEquals(0,last.getInt("newMulti"));else assertFalse(last.has("newMulti"));
+            }
+            Exporter export=new Exporter(ctx.getContentResolver(),(a,b,c)->{});
+            export.prepare(road,true,true,true);
+            int videos=0,models=0;
+            for(Exporter.Item item:export.files){
+                if(item.name.endsWith("/room.ply"))models++;
+                if(item.name.endsWith("/video.mp4"))videos++;
+            }
+            assertEquals(3,videos);assertEquals(3,models);
+            Log.i("RoadLensCheck","space archive: 3 test clips / 2 anchors, repeated mesh delta=0, export selection OK");
+        }finally{Archive.remove(project);}
+    }
     @Test public void externalTextureRecorderRoundtrip()throws Exception{
         // This tests the exact output shader / EGL recorder on a controlled SurfaceTexture.
         // It does not impersonate ARCore camera tracking, hardware depth or an actual room.
@@ -106,6 +137,7 @@ public class SpaceFlowTest {
             int color=b.getPixel(360,640);assertTrue(Color.green(color)>100&&Color.red(color)<65);
             Log.i("RoadLensCheck","test-only OES fixture -> AVC decoded "+b.getWidth()+"x"+b.getHeight()+" bytes="+movie.length());
             b.recycle();
+            checkDepthArchive(movie);
         }finally{r.release();movie.delete();}
     }
 }
