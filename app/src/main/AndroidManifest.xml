@@ -9,7 +9,7 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.ar" android:required="false"/>
     <queries><package android:name="com.google.ar.core"/></queries>
-    <application android:label="沿途 · 空间" android:theme="@style/RoadTheme"
+    <application android:label="沿途 · 空间 0.3.1" android:theme="@style/RoadTheme"
         android:icon="@drawable/ic_road" android:allowBackup="false"
         android:supportsRtl="true" android:usesCleartextTraffic="false">
         <meta-data android:name="com.google.ar.core" android:value="optional"/>

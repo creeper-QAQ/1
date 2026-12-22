@@ -121,13 +121,15 @@ public final class MainActivity extends ComponentActivity {
     }
     void home(){
         road=null;review=null;c=null;settings=null;
-        beginPage("home","沿途   /   本地工作区","空间采集");
+        beginPage("home","沿途   /   0.3.1   本地工作区","空间采集");
         u.info(body,"房间、展厅、庭院、街道，都可以从这里开始。");
         LinearLayout quick=u.card(body);quick.setBackground(u.box(INK,19));
         u.add(quick,u.txt("自由空间",21,LIME,true),1);
         u.add(quick,u.txt("贴面网格　·　引导球　·　三维回看",14,WHITE,false),9);
         row(quick,u.button("深度扫描",LIME,INK,()->startFree(true)),u.button("普通取景",0xff315850,WHITE,()->startFree(false)));
         u.add(quick,u.txt("无需地图或 GPS。深度扫描需设备支持 AR 服务。",12,0xffc3e1da,false),9);
+        u.add(quick,u.button("检查 AR 服务",0xff1d3c38,0xffd9f9ef,
+            ()->startActivity(new Intent(this,SpaceActivity.class).putExtra("inspectAR",true))),8);
         LinearLayout line=u.card(body);u.title(line,"沿线采集");
         u.info(line,"按步行路线划定两侧虚拟墙，查看分段缺口。");
         row(line,u.primary("从地图开始",()->quick(true)),u.light("先走一遍",()->quick(false)));

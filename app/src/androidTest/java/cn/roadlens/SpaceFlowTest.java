@@ -34,6 +34,31 @@ public class SpaceFlowTest {
         }
         return m;
     }
+    @Test public void serviceInspectorIsReadOnlyAndRetryable()throws Exception{
+        Intent i=new Intent(ctx,SpaceActivity.class).putExtra("inspectAR",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try(ActivityScenario<SpaceActivity> sc=ActivityScenario.launch(i)){
+            AtomicBoolean ready=new AtomicBoolean();
+            for(int pass=0;pass<2;pass++){
+                ready.set(false);
+                for(int n=0;n<150&&!ready.get();n++){
+                    sc.onActivity(a->ready.set(a.startup.done));
+                    if(!ready.get())SystemClock.sleep(100);
+                }
+                assertTrue("availability check must terminate",ready.get());
+                final boolean retry=pass==0;
+                sc.onActivity(a->{
+                    assertTrue(a.startup.inspect);assertFalse(a.startup.waiting);
+                    assertNull(a.session);assertNull(a.telemetry);assertNull(a.road);assertNull(a.glView);
+                    View root=a.getWindow().getDecorView();
+                    assertNotNull(CameraFlowTest.find(root,"复制诊断信息"));
+                    View button=CameraFlowTest.find(root,"重新检测");
+                    assertNotNull(button);
+                    Log.i("RoadLensCheck","AR inspector (test emulator) "+a.startup.availability+" "+a.startup.headline.getText());
+                    if(retry)assertTrue(button.performClick());
+                });
+            }
+        }
+    }
     @Test public void openReviewAndMove()throws Exception{
         File file=File.createTempFile("geometry",".ply",ctx.getCacheDir());grid().save(file);
         Intent i=new Intent(ctx,SpaceReviewActivity.class).putExtra("file",file.getPath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

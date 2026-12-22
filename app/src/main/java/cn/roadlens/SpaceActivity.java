@@ -39,7 +39,8 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
     volatile boolean betweenClips;
     int variedAtStart;
     volatile boolean active;
-    boolean requested,warning,finishing;
+    boolean warning,finishing;
+    ArPreflight startup;
     volatile boolean ready,changing;
     volatile Take take;
     String scanId;
@@ -58,10 +59,10 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
     RoomMesh.Overlay current;
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);ui=new Ui(this);
-        road=new File(getIntent().getStringExtra("road"));scanId=Archive.id();
+        boolean inspect=getIntent().getBooleanExtra("inspectAR",false);
+        if(!inspect){road=new File(getIntent().getStringExtra("road"));scanId=Archive.id();}
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        telemetry=new Telemetry(this);telemetry.open(false);
-        build();
+        startup=new ArPreflight(this,inspect,saved!=null&&saved.getBoolean("installInProgress",false));
         getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){
             @Override public void handleOnBackPressed(){if(!changing)stop(true);}
         });
@@ -114,23 +115,53 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
         FrameLayout.LayoutParams area=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
         area.setMargins(ui.dp(10),0,ui.dp(10),ui.dp(10));root.addView(panel,area);setContentView(root);ui.inset(root);
     }
+    @Override protected void onSaveInstanceState(Bundle out){
+        out.putBoolean("installInProgress",startup.waiting);
+        super.onSaveInstanceState(out);
+    }
     @Override protected void onResume(){
         super.onResume();
         if(warning||finishing||isFinishing())return;
-        try{
-            if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){problem("未获相机权限");return;}
-            if(session==null){
-                if(ArCoreApk.getInstance().requestInstall(this,!requested)==ArCoreApk.InstallStatus.INSTALL_REQUESTED){requested=true;return;}
-                session=new Session(this);
-                if(!session.isDepthModeSupported(Config.DepthMode.AUTOMATIC)){problem("设备或当前相机配置不支持深度");return;}
-                Config c=new Config(session);c.setDepthMode(Config.DepthMode.AUTOMATIC);
-                c.setFocusMode(Config.FocusMode.AUTO);c.setLightEstimationMode(Config.LightEstimationMode.DISABLED);
-                c.setPlaneFindingMode(Config.PlaneFindingMode.DISABLED);
-                c.setUpdateMode(Config.UpdateMode.BLOCKING);session.configure(c);
+        if(session==null){
+            if(!startup.inspect&&checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){
+                startup.visible=true;startup.show("NO_CAMERA");return;
             }
+            startup.resume();
+            return;
+        }
+        try{
             rotation=getWindowManager().getDefaultDisplay().getRotation();
-            session.resume();textureSet=false;geometryAt=0;active=true;glView.onResume();glView.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
-        }catch(Exception|LinkageError ex){Log.e("Space","resume",ex);problem("AR 服务不可用 · "+ex.getClass().getSimpleName());}
+            session.resume();startRenderer();
+        }catch(Exception|LinkageError ex){
+            Log.e("Space","resume",ex);problem("无法恢复追踪，请先关闭其他使用相机的应用再试");
+        }
+    }
+    boolean startSession()throws Exception{
+        if(startup.inspect||checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
+            throw new SecurityException("Camera permission missing");
+        Session candidate=new Session(this);
+        try{
+            startup.stage="深度能力检查";
+            if(!candidate.isDepthModeSupported(Config.DepthMode.AUTOMATIC))return false;
+            Config c=new Config(candidate);c.setDepthMode(Config.DepthMode.AUTOMATIC);
+            c.setFocusMode(Config.FocusMode.AUTO);c.setLightEstimationMode(Config.LightEstimationMode.DISABLED);
+            c.setPlaneFindingMode(Config.PlaneFindingMode.DISABLED);
+            c.setUpdateMode(Config.UpdateMode.BLOCKING);candidate.configure(c);
+            startup.stage="打开相机";
+            rotation=getWindowManager().getDefaultDisplay().getRotation();
+            candidate.resume();
+            if(telemetry==null){telemetry=new Telemetry(this);telemetry.open(false);}
+            build();
+            session=candidate;
+            startRenderer();
+            return true;
+        }finally{
+            if(session!=candidate)candidate.close();
+        }
+    }
+    void startRenderer(){
+        textureSet=false;geometryAt=0;active=true;
+        glView.onResume();glView.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
     }
     void problem(String why){
         if(!failed.compareAndSet(false,true))return;
@@ -203,6 +234,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
         finally{take=null;video=null;}
     }
     @Override protected void onPause(){
+        startup.pause();
         if(active){
             glView.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
             boolean save=take!=null||changing;

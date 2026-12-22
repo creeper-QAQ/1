@@ -33,13 +33,13 @@ jobs:
           if-no-files-found: error
       - name: Direct Android download
         uses: actions/upload-artifact@v7
-        if: hashFiles('dist/RoadLens-0.3.0.apk') != ''
+        if: hashFiles('dist/RoadLens-0.3.1.apk') != ''
         with:
-          path: dist/RoadLens-0.3.0.apk
+          path: dist/RoadLens-0.3.1.apk
           archive: false
           if-no-files-found: error
       - name: Exercise camera and storage on API 30
-        if: hashFiles('dist/RoadLens-0.3.0.apk') != ''
+        if: hashFiles('dist/RoadLens-0.3.1.apk') != ''
         run: bash ci/device.sh
       - name: Save instrumentation evidence
         uses: actions/upload-artifact@v4
