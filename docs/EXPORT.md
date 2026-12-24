@@ -11,7 +11,7 @@
 | 文件 | 含义 |
 | --- | --- |
 | space_report.json、report.md | 各段原片可读性、质量采样、拍摄风险和补拍建议。newMulti 只比较同一 scanId 的前后两段。保留旧版模型统计字段，新拍摄不写模型 |
-| space.json | guideOnly 为 true。guideObservations 是本段有可用连续深度的引导采样次数。newMarks 和 cumulativeMarks 记录新增与累计的重复取景标记数。lastVisibleGroups 记录最后有效视野内成片的待补区域数，−1 表示无法判断。以上均不能换算为面积覆盖率 |
+| space.json | guideOnly 为 true。guideObservations 是本段有可用连续深度的引导采样次数。newMarks 和 cumulativeMarks 记录新增与累计的重复取景标记数。trackedSamples 是跟踪有效且开始处理深度的采样次数，depthMisses 记录分析时图像暂不可用或整帧深度为空的次数，trackingBreaks 统计跟踪从有效转为无效的次数。lastVisibleGroups 记录最后有效视野内成片的待补区域数，−1 表示无法判断。以上均不能换算为面积覆盖率 |
 | poses.csv | AR 跟踪有效时的稀疏位姿和相机内参。frame_ns 为 CPU 图像时间，elapsed_ns 为本机单调计时，take_ms 为相对片段时间 |
 | depth.csv | 当前可见范围的深度点数、原始深度支持点数、多角度点和引导统计。framed_visible、pending_visible 是当前采样网格中的已取景与待补三角形数。pending_groups 为待补连通区域数。guide_eligible 和 raw_eligible 分别代表引导和原始深度门槛 |
 
