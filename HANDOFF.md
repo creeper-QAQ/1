@@ -1,0 +1,119 @@
+# 沿途 RoadLens 开发交接
+
+更新于 2026-12-24。仓库 [creeper-QAQ/1](https://github.com/creeper-QAQ/1)，默认分支 [main](https://github.com/creeper-QAQ/1/tree/main)。本文件按公开仓库的范围整理需求，省略原话、原始文件和现场数据。
+
+**接续起点**　当前可安装版本为 **0.3.5**。录像、质量检测、方向评估、补拍、复评和导出已有实现。下一项工作集中在「自由空间 → 深度扫描」的贴面稳定性。**平面预识别、固定平面网格和只沿新增边缘扩散的彩色反馈尚未实现。** 现版已关闭彩色填充，仍有实景贴合问题待验证。不要从空项目重做，也不要把旧版模型输出接回录制流程。
+
+## 1. 新 Work 先确认基线
+
+先在 GitHub 读取 [main 上的 HANDOFF.md](https://github.com/creeper-QAQ/1/blob/main/HANDOFF.md) 和 [最新提交](https://github.com/creeper-QAQ/1/commits/main/)。记下 main 当前 SHA，按该 SHA 读取源码、[构建配置](app/build.gradle)、[测试报告](docs/TEST_REPORT.md)和[已知问题](docs/KNOWN_ISSUES.md)。如主分支已有后续提交，先检查差异。交接文档提交本身及后来的说明性提交不等于新 APK。
+
+全新目录可执行以下命令。已有工作区先看状态和差异，保留未提交的工作，禁止用旧压缩包覆盖新提交。
+
+```bash
+git clone --branch main https://github.com/creeper-QAQ/1.git RoadLens
+cd RoadLens
+git status --short --branch
+git rev-parse HEAD
+git log -8 --oneline
+git diff --stat 240b1875a75602dc59f92d7cec08e0af12bc75b5..HEAD -- app ci .github/workflows
+```
+
+若当前环境不能直接克隆，用 GitHub 连接器按 `main` 取提交，再用返回的 SHA 读取文件。写回前重新核对远端头，避免覆盖并行修改。源码和交接说明均可在仓库内获取，无需依赖旧会话、临时工作区或构建制品。
+
+### 版本与关键提交
+
+| 阶段 | 提交 | 接续时的意义 |
+| --- | --- | --- |
+| 采集闭环 | `b63b1b2`、`ca8e25b`、`971c653`、`b8e86aa`、`3d2258b` | 固定参考线、跨批次复评、相机和传感器、中文界面、导出读回 |
+| 实景与路网 | `0e2dfcf`、`91a9ee3`、`26b716c` | 图像跟踪、引导球、首次路线、补拍路线、参考图和回访 |
+| 通用空间 | `fdc4a1a`、`6685fbd`、`7e9e218` | 自由空间、两侧虚拟墙、录像时间、暂停续拍 |
+| 0.3.1–0.3.3 | `16a829d`、`e0cd318`、`473734b`、`33e81f0` | AR 启动检查、1.49 兼容、录像视口恢复和空间重投影 |
+| 0.3.4 | `3ffc2e1`、`88a82a5`、`d11a276` | 新录制仅引导、连续深度、暂停查漏与补拍。保留旧档兼容 |
+| 0.3.5 APK 源码 | [240b1875a75602dc59f92d7cec08e0af12bc75b5](https://github.com/creeper-QAQ/1/commit/240b1875a75602dc59f92d7cec08e0af12bc75b5) | 线框显隐与取景统计分开，去掉闪彩，稳定光球 |
+| 本次交接前的 main | [9f31f39150da974eabd9e95cb4ce3565febfdd23](https://github.com/creeper-QAQ/1/commit/9f31f39150da974eabd9e95cb4ce3565febfdd23) | 补充 0.3.5 文档与像素测试，未改 Android 代码 |
+
+## 2. 需求、最新调整与取舍
+
+最初要沿可通行的校园道路低成本拍摄高质量视频，随时知道哪一段、哪一侧、哪个角度还缺素材，现场获得下一步动作，分多次补齐。首版必须能从真实视频提取信息，经历 **录制 → 实时质量检查 → 方向与视角分析 → 补拍建议 → 同任务追加 → 复评 → 本地导出**。原片、传感器记录、时间、参考图、任务及判断依据应可追溯。兼容性和维护成本优先，复用前检查开源许可、实际构建和适配风险。
+
+后续范围和优先级如下。
+
+- 通用于室内、物件、展位、街巷、园区。校园是沿线场景之一。保留无需底图的自由取景和无需 AR 服务的普通相机入口。
+- 素材供 AI 建模参考、日常增量归档和其他外部重建流程使用。手机端优先提供实景引导和干净视频。无需生成模型、高斯训练、编辑器或新建云端服务。
+- 参考 Remy 的实景查漏和 Quest 视频的视觉反馈。转动镜头时白网应留在同一物理表面，新扫到的连续区域出现一次柔和彩边。橙色与光球帮助补拍。参考视频无法给出冷启动耗时、真实精度或内部算法。
+- 保留小地图、道路数据导入、首遍路线及补拍路线。允许沿路两侧划定虚拟墙，按侧别和高度选择目标。建筑轮廓、重复物件和路面参考图可另行归档。
+- 离线优先、中文、少干扰、单手可用。普通采集不依赖订阅、付费 API 或在线地图。录制与数据安全优先于动画。设备、定位、跟踪或画质不可靠时降级并提示未知。
+- **证据分层**　道路方向满足规则、相机重复取景、合格的多视角观测和真实三维表面覆盖必须分别解释。纯旋转、时长、检测到平面、动画完成或新建视频均不能单独增加有效多视角证据。不得显示推算不出的空间覆盖百分比。测试输入只能用于测试。
+
+## 3. 当前代码能做什么
+
+Java 入口均在 [app/src/main/java/cn/roadlens](app/src/main/java/cn/roadlens)。以下描述代码路径，实际通过的测试另列。
+
+| 路径 | 已实现的能力与边界 | 优先读取 |
+| --- | --- | --- |
+| 工程和普通相机 | 真实无声视频、分段、亮度和清晰度风险、转速及相邻帧关联、传感器记录、解码选图。普通相机请求 1080p30，设备可降档 | MainActivity、CaptureActivity、Take、Movie、Vision、Telemetry、References |
+| 普通实景 | 纹理跟踪、局部视差、引导球与有限回访匹配。缺纹理可能无结果，无米制表面测量 | SceneTracker、Parallax、Revisit、SurfaceOverlay |
+| 沿线 | 参考轨迹分段、固定方向矩阵、合并缺口、人工豁免、追加后重算。离线 WGS84 GeoJSON 步行路网、首次遍历、补拍路线和左右三层虚拟墙。仅按显式连通关系规划 | Route、Coverage、Archive、Campus、CampusMap、Corridor |
+| 深度取景 | AR 服务检查、局部锚点、深度与预览对齐、贴面线、待补区域、光球、小地图。独立编码无引导的 H.264 原片，请求 720 × 1280 或横向互换、30 fps | ArPreflight、ArCheck、SpaceActivity、DepthSamples、SpaceGl、CameraPlanes、SpaceHud |
+| 复拍和导出 | 暂停封段，同次扫描可查漏、继续和重新评估。空间报告依据画质、最后有效视野和同一 scanId 的新增记录。系统目录选择、按项导出、SHA-256 清单和回读校验 | SpaceReport、Archive、Exporter、[导出格式](docs/EXPORT.md)、[桌面校验](tools/verify_export.py) |
+
+### 对闪烁问题最重要的现状
+
+1. [SpaceActivity](app/src/main/java/cn/roadlens/SpaceActivity.java) 启用深度 AUTOMATIC，明确设置 `PlaneFindingMode.DISABLED`。预览已经更新相机姿态和深度。分析间隔门槛约 104 ms，理论上限约 9.6 次/秒，与显示刷新率、成片帧率不同。[DepthSamples](app/src/main/java/cn/roadlens/DepthSamples.java) 竖屏取样为 32 × 56，横屏转置，这是应用的采样格。
+2. [RoomMesh](app/src/main/java/cn/roadlens/RoomMesh.java) 以 `new RoomMesh(false)` 运行。原始深度置信度和多角度点独立判断。新片段只保留临时表面引导，未写 PLY。[RoomOverview](app/src/main/java/cn/roadlens/RoomOverview.java) 将既有顶点投回当前视野并检查深度，不能用保持期间的旧深度新增记录。
+3. [SweepGuide](app/src/main/java/cn/roadlens/SweepGuide.java) 在录制、画面筛选通过且完整深度时间戳更新时累积。首见为淡线，两次有效观测至少相隔 95 ms 后才有白线。取景门槛比严格画质门槛宽，弱纹理区域仍可能出白线。橙色只在查漏视图显示，至少六个连通格。退出后不能延续原空间坐标。
+4. [GuidePainter](app/src/main/java/cn/roadlens/GuidePainter.java) 在原片提交编码后单独绘制。点状深度缺失最长保持约 260 ms，整帧中断最迟约 470 ms 隐藏。跟踪失效立即停绘。[AimLock](app/src/main/java/cn/roadlens/AimLock.java) 先确认连续候选再显示光球。保留「画面 · 兼容」及「只看待补」开关。
+
+## 4. 可复核的结果
+
+[GitHub Actions 51476851279](https://github.com/creeper-QAQ/1/actions/runs/51476851279) 的 build 成功，独立上游基线任务跳过。以下是 **0.3.5** 结果。交接时核对了该次制品、测试 XML、模拟器日志和 APK 摘要，另在本地复跑了最后两项。完整记录见[测试报告](docs/TEST_REPORT.md)。
+
+| 范围 | 实际观察 |
+| --- | --- |
+| APK | `cn.roadlens.space.steady`，versionCode 8，Android 调试签名 v2 通过，86,947,876 字节。SHA-256 为 `5f70c42475b0618f4b15a7ac3dc07b847e7e2bc2d4c388a4c8056c7096cce46c` |
+| JVM | 48 项通过，失败、错误、跳过均为 0。包括暂停不记分、深度孔洞、前景遮挡、补拍复评、运动稳定性等 |
+| API 30 x86_64 模拟器 | 安装启动及 10 项仪器测试通过。AR 服务初检为 UNKNOWN_ERROR。安装官方 1.49 模拟器服务后单独复测 1 项通过，首次与重试均为 SUPPORTED_INSTALLED。该用例只检查服务可用性 |
+| 预览和编码 | 在受控纹理和 YUV 路径检查 1260 × 2240 预览及 720 × 1280 编码。抽查解码帧 8、15 的指定像素未见引导污染。普通模拟相机两段视频约 1.60、1.48 fps，低帧率有告警。导出回读 50 个文件共 577,191 字节 |
+| [MotionProbe](app/src/test/java/cn/roadlens/MotionProbe.java) | 三组各 90 次更新，每次追踪中央 1024 个三角形。三分之一格平移、带噪移动旋转、轮换深度孔洞三组的中央漏画、显隐变化、误报目标帧均为 0。移动旋转组全视野新增 1874 面。仅验证给定输入下的绘制列表 |
+| [GLES 像素检查](tests/guide_pixels.py) | Mesa llvmpipe 上 2 条着色路径 × 3 个边长 × 32 个亚像素位置，共 192 次，未出现整条测试线消失。亮度仍有波动 |
+
+**没有实测结论的项目**　Android 16 / ColorOS ARM64 真机上的冷启动、贴合与漂移、遮挡、长录稳定性和温升，摄像头、IMU 与成片 PTS 的精确配准，实地路口与立面归属、漏拍召回率和重建质量收益。历史实机反馈可用于复现，不能当作当前版通过验收。APK 与日志的 Actions 链接有保留期限，历史结果不等于一次新的构建。
+
+## 5. 走过的弯路与遗留风险
+
+| 现象或尝试 | 已知原因、处理与剩余风险 |
+| --- | --- |
+| 从归档的 OpenCamera Sensors 直接派生 | 旧工具链在新版 Ubuntu 缺少 libncurses5，切回兼容环境后原版能编译。存储迁移、旧构建链、许可和维护成本仍较高。保留验证记录，实际使用 CameraX 和平台 API。[技术审查](docs/TECHNICAL.md) |
+| 服务已安装却提示更新或安装取消 | 0.3.1 引用 1.50，最低服务码 251150000。0.3.2 起用原厂 1.49，最低 250330000。应分别检查可用性、配置、相机、跟踪和深度。不要篡改最低版本或要求反复卸载服务 |
+| 开始录制后黑屏、线框缩到左下角 | 切换 EGL 编码表面后未恢复预览视口可解释缩角。已恢复全屏并加 YUV 后备路径。黑屏的独立成因仍需在物理设备定位。保留编码先行、预览重绘和原片解码检查 |
+| 早期按复核模型出网慢 | 形成多角度模型需要更多证据，长时间等模型会延迟现场反馈。沿用分开的临时引导、严格观测与干净原片。旧模型读档和可选桌面工具仍需保留 |
+| 白网和彩色三角形反复亮灭 | 0.3.4 把历史面能否显示绑定到当前采样格质心归属，小幅移动会换面并重播颜色。0.3.5 分离显隐与统计并去掉彩色填充。当前仍受深度噪声、斜视、反光、遮挡、锚点漂移和有限缓存影响。不得宣称真机问题已消失 |
+
+## 6. 接下来做什么，怎样验收
+
+以下为待开发或待测项。优先做第一到第三项，改用小提交，逐步回归。避免只加密三角形、延长残影或重开彩色闪烁。
+
+1. **先固定测量方法。** 区分从进取景到首次跟踪、首次有效深度、首条淡线、首次白线的耗时。复用 `space.json` 的 trackingBreaks、depthMisses、trackedSamples 和 `depth.csv`。新增指标只记本地诊断，记录分析耗时和实际视频帧率。预览和暂停时不累计。
+2. **在预览阶段识别平面。** 尝试 ARCore 水平及垂直检测。把有效平面的有限多边形转换到当前锚点坐标，给墙、地面、桌面稳定的局部网格原点与轴向。覆盖边界扩大、平面中心变化、父子平面合并和跟踪中断要有测试。用当前可见性及深度约束显示，无可靠匹配时保留局部深度路径。整墙外推不得计入取景证据。
+3. **只给新增边缘一次过渡。** 按已确认的空间区域维护首次出现时间，颜色沿相邻新增区短暂推进，已扫区域保持细白网。离开再回看、切换查漏、抖动、深度短缺和父平面接管都不应让同一块反复闪彩。动画只参与预览，不写入原片、质量或补拍统计。
+4. **受控验收。** 保持现有 JVM、模拟器、运动和像素测试通过。新增斜墙、墙地交界、平面合并、纯转动、间歇缺深度、书本遮挡和暂停恢复用例。固定表面在相同投影下不能换网，已确认区域重复显色次数应为 0。没有新证据时计数不增长，近景遮挡处不透出墙线。
+5. **现场验收。** 按[现场清单](docs/FIELD_TEST.md)在相同设备、墙角和光照下对照 0.3.5。先静止，再横移约 3 cm、前后移、遮挡、转开再回看。用独立屏幕录制核对贴合，用原片核对画面与无叠加。记录首次出网耗时、闪灭次数、固定参照物处的偏差和跟踪丢失。无法连接真机就明确列为未测。
+6. **闭环与发布。** 故意遗漏一块，暂停查漏并继续补拍。新增合格证据才能让目标消退，已拍区域保持。另做 30–100 米往返道路对照，检查左右不翻转、低可信定位不误判、虚拟墙和补拍路线重算。原始性能目标包括连续录制 15 分钟和常规提示约 2 秒内更新，仍待实测。交付可安装 APK、对应源码、测试报告和已知问题，注明实际设备、提交及文件校验值。
+
+## 7. 工作树、保留文件与环境
+
+- **未提交状态**　交接前核对 0.3.5 源码快照和 main，未发现需要恢复的应用代码或测试改动。已做的是代码审查、方案设计和复跑测试。没有已编译的下一版，没有待合入的平面网格补丁。此次交接只更新文档。旧工作区的缓存和中间草稿不得覆盖 main。新会话仍需自行核对最新分支状态。
+- 保留 `app/src/main`、`app/src/test`、`app/src/androidTest`、`tests/`、`tools/`、`docs/`、`ci/`、`.github/workflows/`、Gradle 配置、Wrapper 脚本和 JAR、许可证与第三方声明。保留旧数据读取、原片、稳定 ID 及 [导出契约](docs/EXPORT.md)。安装包、源代码归档和历史测试制品留在各自的发布位置，勿提交二进制构建输出。
+- 仓库公开。仅提交应用源码、必要构建配置、测试和说明。不要上传对话、原始需求附件、现场影像、坐标、传感器日志、项目备份、个人目录、签名文件、访问令牌或其他凭证。测试夹具和真实项目分开。调试签名可能跨构建变化，先保留原版及已导出资料，不要要求卸载有项目的版本。
+- 使用 JDK 17、Gradle Wrapper 8.9、AGP 8.7.3、Android SDK 35，minSdk 26，targetSdk 35，arm64-v8a 与 x86_64。CameraX 1.4.2、OpenCV 4.12.0、ARCore 1.49.0。详见[依赖清单](docs/DEPENDENCIES.md)。普通录制无需 AR 服务，深度模式还需运行时支持 Depth。
+- 本轮交接环境只有可运行独立 Java 测试的 OpenJDK 21 和软件 GLES，无完整 Android SDK 或已连接的物理手机。Android 构建证据来自已获准的 GitHub Actions。桌面工具可选，依赖见 [requirements.txt](tools/requirements.txt)。
+
+```bash
+./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+python3 tests/guide_pixels.py
+```
+
+Windows 使用 `gradlew.bat`。第二条命令需要 Linux Mesa、cffi、NumPy。APK 默认输出在 `app/build/outputs/apk/debug/app-debug.apk`。有测试设备时可执行 `./gradlew :app:connectedDebugAndroidTest`。仓库的 [Android 工作流](.github/workflows/android.yml) 用 [build.sh](ci/build.sh) 和 [device.sh](ci/device.sh) 在一次性 API 30 模拟器上检查安装、录像、签名及导出。仅更新文档不会触发 Android 构建。发新版时同步检查工作流、两个脚本中的制品名、包标识、清单、界面显示和测试命令。
+
+操作补充见 [README](README.md)、[空间取景](docs/SPACE.md)、[路网与参考图](docs/STUDIO.md)。下一位开发者可从现有的 SteadyGuideTest 和 SweepGuideTest 增加回归用例开始。
