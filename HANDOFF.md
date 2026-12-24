@@ -2,7 +2,7 @@
 
 更新于 2026-12-24。仓库 [creeper-QAQ/1](https://github.com/creeper-QAQ/1)，默认分支 [main](https://github.com/creeper-QAQ/1/tree/main)。本文件按公开仓库的范围整理需求，省略原话、原始文件和现场数据。
 
-**接续起点**　当前可安装版本为 **0.3.5**。录像、质量检测、方向评估、补拍、复评和导出已有实现。下一项工作集中在「自由空间 → 深度扫描」的贴面稳定性。**平面预识别、固定平面网格和只沿新增边缘扩散的彩色反馈尚未实现。** 现版已关闭彩色填充，仍有实景贴合问题待验证。不要从空项目重做，也不要把旧版模型输出接回录制流程。
+**从这里接续**　先读[第 8 节的开发分支与失败记录](#wip036)。`main` 保留已构建的 **0.3.5**。最新贴面引导代码已完整保存在 [work/plane-guide-036](https://github.com/creeper-QAQ/1/tree/work/plane-guide-036)，**0.3.6 是未完成的实验分支，尚无通过验证的 APK**。请从该分支检查现有修改，避免重做。录制、质量检测、方向评估、补拍、复评和导出沿用原实现。不要把旧版模型输出接回录制流程。
 
 ## 1. 新 Work 先确认基线
 
@@ -46,7 +46,7 @@ git diff --stat 240b1875a75602dc59f92d7cec08e0af12bc75b5..HEAD -- app ci .github
 - 离线优先、中文、少干扰、单手可用。普通采集不依赖订阅、付费 API 或在线地图。录制与数据安全优先于动画。设备、定位、跟踪或画质不可靠时降级并提示未知。
 - **证据分层**　道路方向满足规则、相机重复取景、合格的多视角观测和真实三维表面覆盖必须分别解释。纯旋转、时长、检测到平面、动画完成或新建视频均不能单独增加有效多视角证据。不得显示推算不出的空间覆盖百分比。测试输入只能用于测试。
 
-## 3. 当前代码能做什么
+## 3. 已构建的 0.3.5 能做什么
 
 Java 入口均在 [app/src/main/java/cn/roadlens](app/src/main/java/cn/roadlens)。以下描述代码路径，实际通过的测试另列。
 
@@ -92,7 +92,7 @@ Java 入口均在 [app/src/main/java/cn/roadlens](app/src/main/java/cn/roadlens)
 
 ## 6. 接下来做什么，怎样验收
 
-以下为待开发或待测项。优先做第一到第三项，改用小提交，逐步回归。避免只加密三角形、延长残影或重开彩色闪烁。
+以下是相对 0.3.5 的验收目标。实验分支已尝试第 1–3 项及部分测试，先根据第 8 节排查失败项，保留现有实现，逐步回归。避免只加密三角形、延长残影或重开彩色闪烁。
 
 1. **先固定测量方法。** 区分从进取景到首次跟踪、首次有效深度、首条淡线、首次白线的耗时。复用 `space.json` 的 trackingBreaks、depthMisses、trackedSamples 和 `depth.csv`。新增指标只记本地诊断，记录分析耗时和实际视频帧率。预览和暂停时不累计。
 2. **在预览阶段识别平面。** 尝试 ARCore 水平及垂直检测。把有效平面的有限多边形转换到当前锚点坐标，给墙、地面、桌面稳定的局部网格原点与轴向。覆盖边界扩大、平面中心变化、父子平面合并和跟踪中断要有测试。用当前可见性及深度约束显示，无可靠匹配时保留局部深度路径。整墙外推不得计入取景证据。
@@ -103,7 +103,7 @@ Java 入口均在 [app/src/main/java/cn/roadlens](app/src/main/java/cn/roadlens)
 
 ## 7. 工作树、保留文件与环境
 
-- **未提交状态**　交接前核对 0.3.5 源码快照和 main，未发现需要恢复的应用代码或测试改动。已做的是代码审查、方案设计和复跑测试。没有已编译的下一版，没有待合入的平面网格补丁。此次交接只更新文档。旧工作区的缓存和中间草稿不得覆盖 main。新会话仍需自行核对最新分支状态。
+- **未提交状态**　原先滞留工作区的 12 个修改文件和 4 个新文件已全部提交到独立开发分支，范围见第 8 节。本次核对未发现其他待恢复的工程改动。`main` 的应用源码仍是 0.3.5，开发分支未合并。不要用旧缓存或压缩包覆盖任一分支。
 - 保留 `app/src/main`、`app/src/test`、`app/src/androidTest`、`tests/`、`tools/`、`docs/`、`ci/`、`.github/workflows/`、Gradle 配置、Wrapper 脚本和 JAR、许可证与第三方声明。保留旧数据读取、原片、稳定 ID 及 [导出契约](docs/EXPORT.md)。安装包、源代码归档和历史测试制品留在各自的发布位置，勿提交二进制构建输出。
 - 仓库公开。仅提交应用源码、必要构建配置、测试和说明。不要上传对话、原始需求附件、现场影像、坐标、传感器日志、项目备份、个人目录、签名文件、访问令牌或其他凭证。测试夹具和真实项目分开。调试签名可能跨构建变化，先保留原版及已导出资料，不要要求卸载有项目的版本。
 - 使用 JDK 17、Gradle Wrapper 8.9、AGP 8.7.3、Android SDK 35，minSdk 26，targetSdk 35，arm64-v8a 与 x86_64。CameraX 1.4.2、OpenCV 4.12.0、ARCore 1.49.0。详见[依赖清单](docs/DEPENDENCIES.md)。普通录制无需 AR 服务，深度模式还需运行时支持 Depth。
@@ -116,9 +116,34 @@ python3 tests/guide_pixels.py
 
 Windows 使用 `gradlew.bat`。第二条命令需要 Linux Mesa、cffi、NumPy。APK 默认输出在 `app/build/outputs/apk/debug/app-debug.apk`。有测试设备时可执行 `./gradlew :app:connectedDebugAndroidTest`。仓库的 [Android 工作流](.github/workflows/android.yml) 用 [build.sh](ci/build.sh) 和 [device.sh](ci/device.sh) 在一次性 API 30 模拟器上检查安装、录像、签名及导出。仅更新文档不会触发 Android 构建。发新版时同步检查工作流、两个脚本中的制品名、包标识、清单、界面显示和测试命令。
 
-操作补充见 [README](README.md)、[空间取景](docs/SPACE.md)、[路网与参考图](docs/STUDIO.md)。下一位开发者可从现有的 SteadyGuideTest 和 SweepGuideTest 增加回归用例开始。
+操作补充见 [README](README.md)、[空间取景](docs/SPACE.md)、[路网与参考图](docs/STUDIO.md)。
 
+<a id="wip036"></a>
 
-## 8. 最新接续补记（2026-12-24）
+## 8. 交接时的开发分支与失败记录
 
-用户已授权继续重构扫描引导，但随后要求立即交接。停止新增功能开发。此前会话报告尝试接入平面定位（有限多边形及深度吻合约束，原始观测独立统计）以及连续区域彩边、可关闭彩边的设计；这些属于在途工作，不能当作已提交或已发布成果。本次重新读取 main 的 SpaceActivity.java，仍为 PlaneFindingMode.DISABLED（blob 1b461740b10aa0b7cb9fb96472501898dfe65bdf），故远端可核实基线仍为 0.3.5。当前无法检查此前临时工作区或恢复其未提交补丁；新会话若能访问该工作区，应先保存 git diff 和未跟踪源码，再与 main 对照，否则按第 6 节接续未实现部分。不要重做已完成的录制、地图、补拍及导出功能。彩边开关是拟议设计，尚无可核实的构建或真机验收结果。优先交付快速、稳定、贴面且不污染原片的扫描引导，而非模型。
+**已找到并保存此前不确定能否恢复的未提交代码。** [ce17cf6](https://github.com/creeper-QAQ/1/commit/ce17cf683811e1439b2d4baa46263e4f8a345dac) 首次建立交接文档并更正模拟器诊断结果。[c187bd4](https://github.com/creeper-QAQ/1/commit/c187bd4765811b037685bd82e6c35ec94f6ffc09) 记录了当时尚未核实的工作区状态。随后已从这个基点分出 `work/plane-guide-036`，保存代码快照 [49a084a7339149adaeae8892cf7be0b211d9e8f0](https://github.com/creeper-QAQ/1/commit/49a084a7339149adaeae8892cf7be0b211d9e8f0)。[查看 16 个文件的改动](https://github.com/creeper-QAQ/1/compare/c187bd4765811b037685bd82e6c35ec94f6ffc09...49a084a7339149adaeae8892cf7be0b211d9e8f0)。本次只保存进度和交接，不合并或发布实验版。
+
+在干净的克隆目录中继续开发时使用下列命令。如果只用 GitHub 连接器，先读取分支当前 SHA，再按该 SHA 逐个读取文件。只看默认分支会漏掉实验代码。
+
+```bash
+git fetch origin main work/plane-guide-036
+git switch work/plane-guide-036
+git status --short --branch
+git log -4 --oneline
+git diff --stat origin/main...HEAD
+./gradlew :app:testDebugUnitTest --tests cn.roadlens.SurfaceGridTest
+```
+
+- [PlaneFeed.java](https://github.com/creeper-QAQ/1/blob/49a084a7339149adaeae8892cf7be0b211d9e8f0/app/src/main/java/cn/roadlens/PlaneFeed.java) 与 [SurfaceGrid.java](https://github.com/creeper-QAQ/1/blob/49a084a7339149adaeae8892cf7be0b211d9e8f0/app/src/main/java/cn/roadlens/SurfaceGrid.java) 读取已跟踪的有限平面，尝试在锚点下保留网格坐标，按深度和多边形筛选。RoomMesh、RoomOverview 增加仅供显示的坐标与遮挡判断。原始深度和观测质量分开保留。
+- [Frontier.java](https://github.com/creeper-QAQ/1/blob/49a084a7339149adaeae8892cf7be0b211d9e8f0/app/src/main/java/cn/roadlens/Frontier.java)、SweepGuide、GuidePainter 尝试给连续新增区安排一次彩边。SpaceActivity 尝试开启水平与垂直检测、预览浅蓝网、彩边开关、动态分析间隔和本地耗时诊断。另有界面版本、清单、构建和 CI 文件改动，实验包标识为 `cn.roadlens.space.plane`，版本码 9。
+- **验证未完成**　工作区曾以 OpenJDK 21 临时断言程序执行 [SurfaceGridTest.java](https://github.com/creeper-QAQ/1/blob/49a084a7339149adaeae8892cf7be0b211d9e8f0/app/src/test/java/cn/roadlens/SurfaceGridTest.java) 的 8 个方法，4 通过、4 失败。预览不记分、墙地分离及上限、孤立格不闪彩、模拟斜墙与纯旋转通过。这是独立 Java 检查，未运行完整 Gradle 或 Android 套件。旧的线条像素检查通过，未覆盖新彩边及真实平面渲染。第 4 节的发布测试数字仅属 0.3.5。
+
+| 失败方法 | 快照行号 | 当次断言的期望与实际 |
+| --- | ---: | --- |
+| planeRecenteringAndParentMergeRetainAnchor | 44 | 3410 / 2963 |
+| aLatePlaneDoesNotReplayTheReveal | 57 | 3410 / 2963 |
+| silhouetteClippingHolesAndBookOcclusion | 82 | 3410 / 2936，同一行有两个断言，需分开定位 |
+| oneShotWaveAcrossNewNeighbourhoodAndNotNoise | 110 | 3410 / 2963 |
+
+**下一步**　先复现并区分几何面数、可见面数、实际标记数和启动彩边的面数。检查深度扰动引起的对角线变化、质心归属，以及空间去重与最小连通区域是否令测试预期和实现不一致。根因尚未证实。保留对不重复显色、遮挡、暂停不记分的断言，不要为通过测试硬填计数。再执行第 6 节验收。分支推送不会自动触发当前仅监听 main 推送的 Android 工作流，可在该分支手动运行 workflow_dispatch。通过构建、模拟器和实机对照前，不能承诺首帧速度、实际贴合或已经消除闪烁。
