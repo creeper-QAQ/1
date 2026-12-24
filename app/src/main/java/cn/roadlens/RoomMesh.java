@@ -109,7 +109,18 @@ final class RoomMesh {
         if(o.goal>=0){int k=3*o.goal;goal=new float[]{s.xyz[k],s.xyz[k+1],s.xyz[k+2]};o.goal3=goal;}else goal=null;
         for(int y=0;y<h-1;y++)for(int x=0;x<w-1;x++){
             int a=y*w+x,b=a+1,c=a+w,d=c+1;
-            if(abs(s.depth[a]-s.depth[d])<=abs(s.depth[b]-s.depth[c])){
+            // A missing corner can flip the diagonal. On a later view both new
+            // triangle centroids then lie on the edge of one old triangle.
+            // Keep the entire uncertain cell open for the guide until all four
+            // depths exist and agree. Prefer a stable split on near-planar cells.
+            float tolerance=0;
+            if(!persistFaces){
+                float lo=min(min(s.depth[a],s.depth[b]),min(s.depth[c],s.depth[d]));
+                float hi=max(max(s.depth[a],s.depth[b]),max(s.depth[c],s.depth[d]));
+                if(lo<=0||hi-lo>.058f+lo*.055f)continue;
+                tolerance=.005f+.003f*lo;
+            }
+            if(abs(s.depth[a]-s.depth[d])<=abs(s.depth[b]-s.depth[c])+tolerance){
                 triangle(s,view,o,a,c,d,eligible);triangle(s,view,o,a,d,b,eligible);
             }else{triangle(s,view,o,a,c,b,eligible);triangle(s,view,o,b,c,d,eligible);}
         }

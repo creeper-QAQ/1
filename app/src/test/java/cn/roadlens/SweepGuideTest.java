@@ -60,6 +60,9 @@ public class SweepGuideTest {
             feed(s,true);if(t==240)assertEquals(0,guide.groups);
         }
         wall(400,false);assertEquals(1,guide.groups);assertNotNull(guide.target);
+        // A 10 x 9 missing vertex patch touches 11 x 10 quads. None
+        // of the four corners may be claimed by a prior half-cell.
+        assertEquals(11*10*2,guide.pending);
         assertTrue(guide.target[0]<.3f&&guide.target[0]>-1.2f);
         wall(600,true);assertNotNull(guide.target);wall(800,true);
         assertNull(guide.target);assertEquals(0,guide.groups);assertEquals(ALL,guide.marked);

@@ -59,7 +59,9 @@ final class RoomOverview {
         if(id<0||covered[id])return false;
         float x=centerX[id]-ax,y=centerY[id]-ay;
         float b=(x*cy-y*cx)/area,c=(bx*y-by*x)/area;
-        if(!(b>=-.012f&&c>=-.012f&&b+c<=1.012f))return false;
+        // Exactly on a shared edge is ambiguous, especially on opposite
+        // diagonals. Leave those centroids unclaimed for another observation.
+        if(!(b>.0001f&&c>.0001f&&b+c<.9999f))return false;
         covered[id]=true;owner[id]=face;return true;
     }
     void update(RoomMesh.Scan s,RoomMesh.Overlay o,float[] projection,boolean collect){
