@@ -117,3 +117,8 @@ python3 tests/guide_pixels.py
 Windows 使用 `gradlew.bat`。第二条命令需要 Linux Mesa、cffi、NumPy。APK 默认输出在 `app/build/outputs/apk/debug/app-debug.apk`。有测试设备时可执行 `./gradlew :app:connectedDebugAndroidTest`。仓库的 [Android 工作流](.github/workflows/android.yml) 用 [build.sh](ci/build.sh) 和 [device.sh](ci/device.sh) 在一次性 API 30 模拟器上检查安装、录像、签名及导出。仅更新文档不会触发 Android 构建。发新版时同步检查工作流、两个脚本中的制品名、包标识、清单、界面显示和测试命令。
 
 操作补充见 [README](README.md)、[空间取景](docs/SPACE.md)、[路网与参考图](docs/STUDIO.md)。下一位开发者可从现有的 SteadyGuideTest 和 SweepGuideTest 增加回归用例开始。
+
+
+## 8. 最新接续补记（2026-12-24）
+
+用户已授权继续重构扫描引导，但随后要求立即交接。停止新增功能开发。此前会话报告尝试接入平面定位（有限多边形及深度吻合约束，原始观测独立统计）以及连续区域彩边、可关闭彩边的设计；这些属于在途工作，不能当作已提交或已发布成果。本次重新读取 main 的 SpaceActivity.java，仍为 PlaneFindingMode.DISABLED（blob 1b461740b10aa0b7cb9fb96472501898dfe65bdf），故远端可核实基线仍为 0.3.5。当前无法检查此前临时工作区或恢复其未提交补丁；新会话若能访问该工作区，应先保存 git diff 和未跟踪源码，再与 main 对照，否则按第 6 节接续未实现部分。不要重做已完成的录制、地图、补拍及导出功能。彩边开关是拟议设计，尚无可核实的构建或真机验收结果。优先交付快速、稳定、贴面且不污染原片的扫描引导，而非模型。
