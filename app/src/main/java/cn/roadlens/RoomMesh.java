@@ -42,6 +42,9 @@ final class RoomMesh {
         final float[] xyz,depth;
         final int[] color;
         final boolean[] supported;
+        // Optional display-only coordinates. Raw observations above stay untouched.
+        SurfaceGrid.Patch[] surface;
+        float[] snap,uv;
         final float[] pose;
         final long time;
         Scan(int w,int h,float[] p,long t){

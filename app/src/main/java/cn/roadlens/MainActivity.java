@@ -121,11 +121,11 @@ public final class MainActivity extends ComponentActivity {
     }
     void home(){
         road=null;review=null;c=null;settings=null;
-        beginPage("home","沿途   /   0.3.5   本地工作区","空间采集");
+        beginPage("home","沿途   /   0.3.6   本地工作区","空间采集");
         u.info(body,"房间、展厅、庭院、街道，都可以从这里开始。");
         LinearLayout quick=u.card(body);quick.setBackground(u.box(INK,19));
         u.add(quick,u.txt("自由空间",21,LIME,true),1);
-        u.add(quick,u.txt("实景白线　·　引导球　·　暂停查漏",14,WHITE,false),9);
+        u.add(quick,u.txt("贴面网格　·　引导球　·　暂停查漏",14,WHITE,false),9);
         row(quick,u.button("深度扫描",LIME,INK,()->startFree(true)),u.button("普通取景",0xff315850,WHITE,()->startFree(false)));
         u.add(quick,u.txt("无需地图或 GPS。贴面引导需设备支持 AR 深度。",12,0xffc3e1da,false),9);
         u.add(quick,u.button("检查 AR 服务",0xff1d3c38,0xffd9f9ef,
@@ -140,7 +140,7 @@ public final class MainActivity extends ComponentActivity {
         File[] projects=Archive.dirs(root);
         if(projects.length==0){
             LinearLayout p=u.card(body);u.title(p,"第一次扫描");
-            u.info(p,"缓慢横移扫过表面。白线表示录像中已重复取景，查漏时橙色区域表示当前可见的待补处。暂停查漏，点继续补拍。无深度的地方仍然未知。\n\n沿线任务可导入步行线，或先录一段单向轨迹，再选择起终点布置两侧虚拟墙。");
+            u.info(p,"先缓慢横移，浅蓝网格表示识别到的平面。开始扫描后，彩边扫过新增区域，白线表示录像中已重复取景，查漏时橙色区域表示当前可见的待补处。暂停查漏，点继续补拍。无深度的地方仍然未知。\n\n沿线任务可导入步行线，或先录一段单向轨迹，再选择起终点布置两侧虚拟墙。");
         }
         for(int k=projects.length-1;k>=0;k--){
             File project=projects[k];

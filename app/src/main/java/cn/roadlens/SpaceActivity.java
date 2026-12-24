@@ -68,6 +68,19 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
     final AimLock lock=new AimLock();
     int depthMisses,trackedSamples,trackingBreaks;
     boolean lastTracked;
+    final PlaneFeed planes=new PlaneFeed();
+    volatile boolean colourEnabled=true;
+    Button colourToggle;
+    long previewOrigin,trackingDelay=-1,depthDelay=-1,planeDelay=-1;
+    long firstOutline,firstWhite,totalAnalysis,peakAnalysis;
+    int sampleCount,planeSamples,planePeak,burstsAtStart,failuresAtStart;
+    long cadence=62000000L;
+    void pace(long cost){
+        if(take!=null){sampleCount++;totalAnalysis+=cost;peakAnalysis=Math.max(peakAnalysis,cost);}
+        // Avoid a permanent backlog on devices with slow CPU image readback.
+        if(cost>23500000L)cadence=Math.min(130000000L,cadence+16000000L);
+        else if(cost<15000000L)cadence=Math.max(62000000L,cadence-4000000L);
+    }
     String shownHint="",nextHint="";
     long nextSince;
     String stableHint(String proposed,long now,boolean direct){
@@ -125,20 +138,27 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
         top.setMargins(ui.dp(9),ui.dp(6),ui.dp(9),0);root.addView(header,top);
         title=ui.txt("等待定位",14,WHITE,true);title.setBackground(ui.box(0xd0173232,22));
         title.setGravity(Gravity.CENTER);title.setPadding(ui.dp(5),ui.dp(10),ui.dp(5),ui.dp(10));ui.flex(header,title);
+        colourToggle=ui.button("彩边开",0xd0173232,LIME,()->{
+            colourEnabled=!colourEnabled;
+            colourToggle.setText(colourEnabled?"彩边开":"彩边关");
+            colourToggle.setTextColor(colourEnabled?LIME:WHITE);
+        });
+        colourToggle.setTextSize(13);colourToggle.setPadding(ui.dp(7),ui.dp(8),ui.dp(7),ui.dp(8));
+        header.addView(colourToggle);
         mark=ui.button("留图",0xd0173232,WHITE,()->{
             if(changing)return;
             Take a=take;
             if(a!=null){a.mark();ui.say("已标记，结束时优先选图");}
         });
-        mark.setTextSize(13);mark.setVisibility(View.INVISIBLE);
-        LinearLayout.LayoutParams small=new LinearLayout.LayoutParams(ui.dp(64),-2);
+        mark.setTextSize(13);mark.setVisibility(View.GONE);
+        LinearLayout.LayoutParams small=new LinearLayout.LayoutParams(ui.dp(51),-2);
         small.setMargins(ui.dp(5),0,ui.dp(5),0);header.addView(mark,small);
         source=ui.button("画面 · 标准",0xd0173232,WHITE,()->chooseSource(!compatibility));
         source.setTextSize(13);source.setPadding(ui.dp(8),ui.dp(8),ui.dp(8),ui.dp(8));header.addView(source);
         LinearLayout panel=ui.col();panel.setPadding(ui.dp(10),ui.dp(10),ui.dp(10),ui.dp(10));
         panel.setBackground(ui.box(0xdd0b2424,20));
         tip=ui.txt(warningText,15,WHITE,true);tip.setGravity(Gravity.CENTER);panel.addView(tip);
-        detail=ui.txt("淡线  初见     白线  已取景     空白  未知",12,0xffc5dfdc,false);
+        detail=ui.txt("浅蓝  识别到的平面     预览不计入取景",12,0xffc5dfdc,false);
         detail.setGravity(Gravity.CENTER);ui.add(panel,detail,5);
         LinearLayout row=ui.row();ui.add(panel,row,9);
         filter=ui.button("只看待补",0xff264945,WHITE,()->{if(!changing)showGaps(!gapsOnly);});
@@ -179,13 +199,14 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             if(!candidate.isDepthModeSupported(Config.DepthMode.AUTOMATIC))return false;
             Config c=new Config(candidate);c.setDepthMode(Config.DepthMode.AUTOMATIC);
             c.setFocusMode(Config.FocusMode.AUTO);c.setLightEstimationMode(Config.LightEstimationMode.DISABLED);
-            c.setPlaneFindingMode(Config.PlaneFindingMode.DISABLED);
+            c.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL);
             c.setUpdateMode(Config.UpdateMode.BLOCKING);candidate.configure(c);
             startup.stage="打开相机";
             rotation=getWindowManager().getDefaultDisplay().getRotation();
             candidate.resume();
             if(telemetry==null){telemetry=new Telemetry(this);telemetry.open(false);}
             build();
+            previewOrigin=Take.now();
             session=candidate;
             startRenderer();
             return true;
@@ -221,7 +242,12 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 File cfg=new File(a.dir,"camera.json");
                 Archive.save(cfg,Archive.obj(cfg).put("analysis","ARCore camera Y + depth, approximate time").put("mode","depth"));
                 video=new SpaceGl.Video();video.open(a.video,h>=w);a.begin();telemetry.take=a;
-                stamp=0;analysisAt=0;markedAtStart=guide.marked;framesAtStart=guide.frames;
+                // Retain preview plane coordinates but never carry its pixels or marks into a take.
+                analysisAt=0;markedAtStart=guide.marked;framesAtStart=guide.frames;
+                firstOutline=firstWhite=-1;totalAnalysis=peakAnalysis=0;
+                sampleCount=planeSamples=planePeak=0;
+                burstsAtStart=guide.frontier.launches;failuresAtStart=planes.failures;
+                geometryAt=0;painter.guide.count=0;
                 finalGaps=-1;lastValidView=0;betweenClips=false;
                 depthMisses=trackedSamples=trackingBreaks=0;shownHint="";
                 checksLeft=6;blackChecks=0;lastCheck=0;cpuFrames=0;
@@ -254,7 +280,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 if(!ok)ui.say("本段保存异常，请检查原片。后续引导重新开始");
                 if(leave)finish();else{
                     if(!ok)hud.clearMap();
-                    mark.setVisibility(View.INVISIBLE);showGaps(true);
+                    mark.setVisibility(View.GONE);showGaps(true);
                     shutter.setText("继续");shutter.setEnabled(true);exit.setText("完成");
                 }
             });
@@ -273,6 +299,12 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
               .put("acceptedDepthFrames",mesh.frames).put("multiAngleVertices",mesh.varied)
               .put("limitReached",guide.history.full).put("cumulative",true)
               .put("trackedSamples",trackedSamples).put("depthMisses",depthMisses).put("trackingBreaks",trackingBreaks)
+              .put("previewTrackingMs",trackingDelay).put("previewDepthMs",depthDelay).put("previewPlaneMs",planeDelay)
+              .put("firstOutlineMs",firstOutline).put("firstNewWhiteMs",firstWhite)
+              .put("planeSampleFrames",planeSamples).put("peakPlaneSamples",planePeak)
+              .put("planeReadErrors",planes.failures-failuresAtStart).put("frontScheduled",guide.frontier.launches-burstsAtStart)
+              .put("analysisAttempts",sampleCount).put("analysisMeanMs",sampleCount==0?-1:totalAnalysis/1e6/sampleCount)
+              .put("analysisPeakMs",sampleCount==0?-1:peakAnalysis/1e6)
               .put("submittedFrames",video==null?0:video.frames).put("yuvFrames",cpuFrames));
         }catch(Exception ex){err+=" "+ex;Log.e("Space","save",ex);}
         try{
@@ -332,12 +364,17 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             Pose pose=tracked?anchor.getPose().inverse().compose(camera.getPose()):null;
             float[] local=tracked?new float[16]:null;
             if(tracked){
+                if(trackingDelay<0)trackingDelay=(now-previewOrigin)/1000000L;
                 pose.toMatrix(local,0);camera.getProjectionMatrix(proj,0,.05f,30);
                 camera.getViewMatrix(view,0);anchor.getPose().toMatrix(world,0);
                 Matrix.multiplyMM(mv,0,view,0,world,0);Matrix.multiplyMM(clip,0,proj,0,mv,0);
             }
             RoomMesh.Scan scan=null;boolean addToMap=false;
-            boolean analyze=next&&now-analysisAt>104000000L;
+            boolean analyze=next&&now-analysisAt>=cadence;
+            if(analyze){
+                analysisAt=now;
+                if(tracked)planes.update(session,anchor.getPose(),now);
+            }
             boolean cpuReady=false;
             if(next&&(analyze||compatibility||probe)){
                 try(Image photo=f.acquireCameraImage()){
@@ -353,18 +390,29 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                         painter.cpu=true;cpuReady=true;
                     }
                     if(analyze){
-                        analysisAt=now;
                         boolean good=quality(f,photo,now,pose);
                         float[] displayPose=new float[16];
                         if(tracked&&Matrix.invertM(displayPose,0,mv,0)){
                             if(send)trackedSamples++;
                             scan=sampler.depth(f,photo,displayPose,proj,now/1000000L);
+                            int planeHits=planes.grid.bind(scan);
                             boolean accepted=send&&good&&sampler.fresh;
                             addToMap=send&&allowSweep&&sampler.denseFresh;
                             current=mesh.apply(scan,accepted);
                             guide.update(scan,current,clip,addToMap);
                             if(current.seen>0){
-                                painter.guide.stage(scan,current,guide);
+                                if(depthDelay<0)depthDelay=(Take.now()-previewOrigin)/1000000L;
+                                if(take==null&&!betweenClips)painter.guide.preview(scan,current);
+                                else painter.guide.stage(scan,current,guide);
+                                if(painter.guide.planeFaces>0&&planeDelay<0)
+                                    planeDelay=(Take.now()-previewOrigin)/1000000L;
+                                if(send){
+                                    long ms=(Take.now()-take.started)/1000000L;
+                                    if(planeHits>0){planeSamples++;planePeak=Math.max(planePeak,planeHits);}
+                                    if(firstOutline<0&&guide.marked==markedAtStart&&addToMap&&painter.guide.hasFaint)
+                                        firstOutline=ms;
+                                    if(firstWhite<0&&guide.marked>markedAtStart)firstWhite=ms;
+                                }
                                 geometryAt=now;
                             }else if(send)depthMisses++;
                             lock.update(guide.target,scan.time,gapsOnly||betweenClips);
@@ -381,6 +429,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                     warningText="缓慢平移，等待深度";
                 }
             }
+            if(analyze)pace(Take.now()-now);
             if(compatibility&&next&&!cpuReady){
                 send=false;
                 if(missingCpuAt==0)missingCpuAt=now;
@@ -391,12 +440,13 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             painter.present(send?video:null,f.getTimestamp(),w,h);
             if(send){take.cameraCount++;if(painter.cpu)cpuFrames++;}
             if(!tracked){
-                geometryAt=0;lastValidView=0;lock.clear();
+                geometryAt=0;lastValidView=0;lock.clear();planes.invalidate();
                 if(lastTracked&&take!=null)trackingBreaks++;
             }
             lastTracked=tracked;
             boolean live=tracked&&geometryAt>0&&now-geometryAt<470000000L;
-            if(live)painter.guide.draw(clip,w,h,now/1000000L,gapsOnly);
+            painter.guide.colourEnabled=colourEnabled&&take!=null;
+            if(live)painter.guide.draw(clip,w,h,Take.now()/1000000L,gapsOnly);
             float x=-1,y=-1;
             if(live&&lock.point!=null&&now-geometryAt<290000000L){
                 Matrix.multiplyMV(point,0,clip,0,lock.point,0);
@@ -413,7 +463,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 String proposed=!tracked?"缓慢横移，让相机找到纹理":
                     !live||current==null||current.n==0?"缓慢横移，等待可靠深度":
                     guide.history.full?"引导记录已满，请结束后另开一段":
-                    !rec&&!betweenClips?"对准桌角或墙面，点开始扫描":
+                    !rec&&!betweenClips?(painter.guide.planeFaces>0?"已识别平面，可以开始扫描":"已有局部深度，可以开始扫描"):
                     !rec?(guide.marked==0?"还没有白线，点继续并缓慢横移":
                         guide.groups>0?"对准橙色区域，点继续补拍":"慢慢转动查看别处，暂停时不会新增"):
                     !warningText.isEmpty()?warningText:
@@ -421,8 +471,10 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                     x>0&&x<1&&y>0&&y<1?"把光球移到准星附近，稍停片刻":
                     guide.groups>0&&gapsOnly?"对准橙色区域，稍停片刻":"扫向相邻表面，保留一些重叠";
                 String hint=stableHint(proposed,now,!tracked||!rec);
-                String info=gapsOnly?"橙色  待补     白线已隐藏     无深度  未知":
-                    "淡线  初见     白线  已取景     空白  未知";
+                String info=!rec&&!betweenClips?"浅蓝  识别到的平面     预览不计入取景":
+                    gapsOnly?"橙色  待补     白线已隐藏     无深度  未知":
+                    (live&&painter.guide.planeFaces>0?"贴面网格":"局部深度")+
+                    (rec&&colourEnabled?"   彩边  新增":"   淡线  初见")+"   白线  已取景";
                 boolean plot=addToMap;
                 RoomMesh.Scan shown=scan;RoomMesh.Overlay o=current;
                 runOnUiThread(()->{

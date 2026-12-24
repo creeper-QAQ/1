@@ -22,6 +22,15 @@ final class RoomOverview {
     }
     boolean limited;
     final float[] xyz=new float[MAX_VERTS*3];
+    // Grid coordinates are bound once under the common anchor, independent of
+    // face ownership and ARCore's changing centre/extent of a tracked plane.
+    final SurfaceGrid.Patch[] binding=new SurfaceGrid.Patch[MAX_VERTS];
+    final float[] uv=new float[MAX_VERTS*2];
+    boolean planar(int face){
+        int k=3*face;
+        SurfaceGrid.Patch p=binding[indices[k]];
+        return p!=null&&p==binding[indices[k+1]]&&p==binding[indices[k+2]];
+    }
     final int[] rgb=new int[MAX_VERTS],indices=new int[MAX_TRI*3];
     private final float[] px=new float[MAX_VERTS],py=new float[MAX_VERTS];
     private final int[] nearest=new int[MAX_VERTS];
@@ -44,7 +53,11 @@ final class RoomOverview {
         if(vertex[k]>=0)return vertex[k];
         int id=vertices++;
         vertex[k]=id;rgb[id]=s.color[k];validity[id]=2;lastMatch[id]=s.time;
-        System.arraycopy(s.xyz,3*k,xyz,3*id,3);
+        if(s.surface!=null&&s.surface[k]!=null){
+            binding[id]=s.surface[k];
+            System.arraycopy(s.snap,3*k,xyz,3*id,3);
+            System.arraycopy(s.uv,2*k,uv,2*id,2);
+        }else System.arraycopy(s.xyz,3*k,xyz,3*id,3);
         return id;
     }
     private void project(RoomMesh.Scan s,float[] m){
@@ -63,11 +76,24 @@ final class RoomOverview {
             float observed=s.depth[k],err=observed-d;
             boolean recent=lastMatch[i]>0&&s.time>=lastMatch[i]&&s.time-lastMatch[i]<=HOLD_MS;
             float bound=.066f+.044f*d;
-            if(observed>0&&abs(err)<=bound){
+            SurfaceGrid.Patch patch=s.surface==null?null:s.surface[k];
+            boolean same=patch!=null&&binding[i]==patch;
+            // For a slanted plane a neighbouring sample may have a different
+            // Z. Only trust it beyond the normal gate when the plane agrees.
+            if(binding[i]!=null&&!same)bound=.032f+.028f*d;
+            if(observed>0&&(abs(err)<=bound||(same&&abs(err)<=bound*1.55f))){
                 validity[i]=2;lastMatch[i]=s.time;
+                if(binding[i]==null&&patch!=null&&abs(patch.error(x,y,z))<SurfaceGrid.tolerance(d)){
+                    // The plane may appear several frames after the first depth.
+                    // Reuse the original vertex position, never re-tile on merge.
+                    binding[i]=patch;patch.grid(xyz,3*i,uv,2*i);
+                }
             }else if(recent&&(observed<=0||(err>bound&&err<bound*1.30f))){
                 validity[i]=1;
-            }else continue;
+            }else{
+                if(observed>0)lastMatch[i]=0;
+                continue;
+            }
             nearest[i]=k;px[i]=a-.5f;py[i]=b-.5f;
         }
     }
@@ -106,6 +132,19 @@ final class RoomOverview {
             int y0=max(0,(int)min(ay,min(py[b],py[c]))),y1=min(h-2,(int)max(ay,max(py[b],py[c])));
             if(x0>x1||y0>y1||max(ax,max(px[b],px[c]))<=.0001f||max(ay,max(py[b],py[c]))<=.0001f
                     ||min(ax,min(px[b],px[c]))>=w-1.0001f||min(ay,min(py[b],py[c]))>=h-1.0001f)continue;
+            // On approach a foreground sample can fit between the corners.
+            // Suppress the rear face if its interior is visibly obstructed.
+            if(abs(area)>2.25f){
+                int mid=min(h-1,max(0,round((ay+py[b]+py[c])/3)))*w+min(w-1,max(0,round((ax+px[b]+px[c])/3)));
+                float z=s.depth[mid];
+                if(z>0){
+                    float x=(xyz[3*a]+xyz[3*b]+xyz[3*c])/3;
+                    float y=(xyz[3*a+1]+xyz[3*b+1]+xyz[3*c+1])/3;
+                    float t=(xyz[3*a+2]+xyz[3*b+2]+xyz[3*c+2])/3;
+                    float centre=projection[3]*x+projection[7]*y+projection[11]*t+projection[15];
+                    if(centre-z>.052f+.04f*centre)continue;
+                }
+            }
             // Drawing an existing world triangle is independent from claiming
             // (or not claiming) a centroid of this frame's moving sample grid.
             if(visible<MAX_LIVE){

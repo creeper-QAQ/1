@@ -6,6 +6,7 @@ import static java.lang.Math.*;
 /** Volatile visual memory for a single tracked session. No model is saved.
  * Marks report repeat framing of an estimated surface, never image sharpness. */
 final class SweepGuide {
+    final Frontier frontier=new Frontier();
     final RoomOverview history=new RoomOverview();
     final long[] first=new long[RoomOverview.MAX_TRI],born=new long[RoomOverview.MAX_TRI];
     int[] cell=new int[0],queue=new int[0],votes=new int[0];
@@ -71,6 +72,7 @@ final class SweepGuide {
         Arrays.fill(cell,-1);Arrays.fill(votes,0);Arrays.fill(visited,false);Arrays.fill(gaps,false);
         o.framed=new boolean[n];
         visible=pending=groups=largest=0;selected=-1;best=-Float.MAX_VALUE;
+        int before=marked;
         if(record&&o.n>0)frames++;
         // A triangle may own multiple centroids. Never count them as multiple exposures.
         if(record)for(int j=0;j<o.n;j++){
@@ -84,6 +86,7 @@ final class SweepGuide {
             born[id]=s.time;
             marked++;
         }
+        if(marked>before)frontier.schedule(s,o,this);
         for(int j=0;j<o.n;j++){
             int k=base(o,j);
             if(seen(j)){
