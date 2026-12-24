@@ -121,13 +121,13 @@ public final class MainActivity extends ComponentActivity {
     }
     void home(){
         road=null;review=null;c=null;settings=null;
-        beginPage("home","沿途   /   0.3.3   本地工作区","空间采集");
+        beginPage("home","沿途   /   0.3.4   本地工作区","空间采集");
         u.info(body,"房间、展厅、庭院、街道，都可以从这里开始。");
         LinearLayout quick=u.card(body);quick.setBackground(u.box(INK,19));
         u.add(quick,u.txt("自由空间",21,LIME,true),1);
-        u.add(quick,u.txt("贴面网格　·　引导球　·　三维回看",14,WHITE,false),9);
+        u.add(quick,u.txt("实景白线　·　引导球　·　暂停查漏",14,WHITE,false),9);
         row(quick,u.button("深度扫描",LIME,INK,()->startFree(true)),u.button("普通取景",0xff315850,WHITE,()->startFree(false)));
-        u.add(quick,u.txt("无需地图或 GPS。深度扫描需设备支持 AR 服务。",12,0xffc3e1da,false),9);
+        u.add(quick,u.txt("无需地图或 GPS。贴面引导需设备支持 AR 深度。",12,0xffc3e1da,false),9);
         u.add(quick,u.button("检查 AR 服务",0xff1d3c38,0xffd9f9ef,
             ()->startActivityForResult(new Intent(this,SpaceActivity.class).putExtra("inspectAR",true),AR_CHECK)),8);
         LinearLayout line=u.card(body);u.title(line,"沿线采集");
@@ -140,7 +140,7 @@ public final class MainActivity extends ComponentActivity {
         File[] projects=Archive.dirs(root);
         if(projects.length==0){
             LinearLayout p=u.card(body);u.title(p,"第一次扫描");
-            u.info(p,"对准有纹理的表面，缓慢横移。白色是估计轮廓，蓝色有采样，青绿有多角度证据。暂停可查看空间速览。\n\n沿线任务可导入步行线，或先录一段单向轨迹，再选择起终点布置两侧虚拟墙。");
+            u.info(p,"缓慢横移扫过表面。白线表示录像中已重复取景，橙点表示当前可见的待补处。暂停查漏，点继续补拍。无深度的地方仍然未知。\n\n沿线任务可导入步行线，或先录一段单向轨迹，再选择起终点布置两侧虚拟墙。");
         }
         for(int k=projects.length-1;k>=0;k--){
             File project=projects[k];
@@ -179,7 +179,7 @@ public final class MainActivity extends ComponentActivity {
     boolean free(){return settings!=null&&settings.optBoolean("free");}
     void launchFree(boolean depth){
         if(depth&&!getPreferences(0).getBoolean("arNotice",false)){
-            TextView info=u.txt("深度模式使用 Google 提供的 Google Play Services for AR（ARCore），相关数据处理受 Google 隐私政策约束。\nhttps://policies.google.com/privacy\n\n手机可能提示安装或更新 AR 服务。应用将原片和网格保存在本机。普通取景无需 AR 服务。",15,INK,false);
+            TextView info=u.txt("深度模式使用 Google 提供的 Google Play Services for AR（ARCore），相关数据处理受 Google 隐私政策约束。\nhttps://policies.google.com/privacy\n\n手机可能提示安装或更新 AR 服务。应用将原片和拍摄记录保存在本机。引导白线只显示在取景中。普通取景无需 AR 服务。",15,INK,false);
             info.setPadding(u.dp(20),u.dp(10),u.dp(20),u.dp(8));android.text.util.Linkify.addLinks(info,android.text.util.Linkify.WEB_URLS);
             new AlertDialog.Builder(this).setTitle("启用空间深度").setView(info)
                 .setPositiveButton("继续",(d,i)->{getPreferences(0).edit().putBoolean("arNotice",true).apply();launchFree(true);})
@@ -290,7 +290,7 @@ public final class MainActivity extends ComponentActivity {
         beginPage("road","自由采集   /   无需定位",Archive.obj(new File(road.getParentFile().getParentFile(),"project.json")).optString("name"));
         JSONObject report=Archive.obj(new File(road,"space_report.json"));
         LinearLayout main=u.card(body);main.setBackground(u.box(INK,18));
-        u.add(main,u.txt(report.optInt("readable")+" 段原片      "+report.optInt("models")+" 份空间快照",20,WHITE,true),2);
+        u.add(main,u.txt(report.optInt("readable")+" 段原片",20,WHITE,true),2);
         u.add(main,u.txt("画质合格样本 "+report.optInt("clear")+" / "+report.optInt("samples")+"　·　样本数不代表面积",13,0xffc8dfd7,false),7);
         u.add(main,u.txt(report.optString("comparison"),13,LIME,false),4);
         String id=report.optString("lastModel"),sketch=report.optString("lastOverview");
@@ -303,7 +303,7 @@ public final class MainActivity extends ComponentActivity {
             u.add(main,u.button((sketch.isEmpty()||id.equals(sketch)?"复核网格":"其他片段的复核网格")+"  ·  "+report.optInt("lastFaces")+" 面",PALE,INK,()->openModel(last)),12);
         }
         row(main,u.button("深度扫描",id.isEmpty()&&sketch.isEmpty()?LIME:PALE,INK,()->launchFree(true)),u.button("普通取景",0xff315850,WHITE,()->launchFree(false)));
-        u.info(body,"速览用平滑深度估计形状，复核网格只收录重复观测的三角面。暂停后继续可累积，退出后另建坐标系。普通取景只记录视频和局部纹理证据。");
+        u.info(body,"暂停后可以对着实景查漏，再点继续补拍。结束后白线会清空，下次扫描重新开始。普通取景保留录像和局部纹理提示。");
         if(!note.isEmpty()){u.info(body,note);note="";}
         JSONArray a=report.getJSONArray("takes");
         if(a.length()>0){
@@ -311,8 +311,8 @@ public final class MainActivity extends ComponentActivity {
             LinearLayout tips=u.card(body);u.title(tips,"补拍建议");u.info(tips,last.optString("suggestion"));
             if(!last.optJSONObject("risks").toString().equals("{}"))u.info(tips,last.optJSONObject("risks").toString());
         }
-        row(body,u.primary("原片与网格",this::takes),u.light("参考图库  "+refs.size(),()->{refFilter="";refPage=0;gallery();}));
-        row(body,u.primary("导出空间",this::exportPage),u.light("返回项目",this::home));
+        row(body,u.primary("原片与记录",this::takes),u.light("参考图库  "+refs.size(),()->{refFilter="";refPage=0;gallery();}));
+        row(body,u.primary("导出素材",this::exportPage),u.light("返回项目",this::home));
         u.info(body,"深度扫描使用 Google Play Services for AR（ARCore），由 Google 提供，适用 Google 隐私政策。");
         row(body,u.light("查看 Google 隐私政策",()->safe(()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://policies.google.com/privacy"))))));
     }
@@ -637,7 +637,7 @@ public final class MainActivity extends ComponentActivity {
     }
     void takes(){
         beginPage("takes","原片及传感器记录","录像记录");
-        u.info(body,free()?"每段保留原片。深度模式在同一取景内的网格为累计快照。":"暂停会封装当前片段，继续时创建新批次。请保留原片。参考线一经设定，后续补拍不会自动替换。");
+        u.info(body,free()?"每段保留原片，白线、光球和小地图只在取景中显示。":"暂停会封装当前片段，继续时创建新批次。请保留原片。参考线一经设定，后续补拍不会自动替换。");
         File[] fs=Archive.takes(road);
         for(int i=fs.length-1;i>=0;i--){
             File take=fs[i];LinearLayout p=u.card(body);
@@ -679,12 +679,12 @@ public final class MainActivity extends ComponentActivity {
           .setType("video/mp4").putExtra(Intent.EXTRA_TITLE,"RoadLens-"+take.getName()+".mp4"),ONE);
     }
     void exportPage(){
-        beginPage("export","本地文件选择器",free()?"导出空间":"导出这条道路");
-        u.info(body,free()?"网格和贴图可能包含人脸、车牌及室内隐私。未自动打码。导出到可信本地目录后，可用电脑工作台装配带贴图的 GLB。":"默认包含位置、底图和影像，含待审与排除图。人脸和车牌未自动打码。仅导出到可信本地目录。每次新建独立目录，原始 MP4 不会重编码。");
+        beginPage("export","本地文件选择器",free()?"导出素材":"导出这条道路");
+        u.info(body,free()?"原片和参考图可能含人脸、车牌及室内隐私。未自动打码。建议保存到可信本地目录。扫描引导不会写进原片。":"默认包含位置、底图和影像，含待审与排除图。人脸和车牌未自动打码。仅导出到可信本地目录。每次新建独立目录，原始 MP4 不会重编码。");
         LinearLayout p=u.card(body);u.title(p,"始终包含可读报告");
-        CheckBox data=check(p,free()?"彩色 PLY（速览与复核）、位姿与日志":"轨迹、时间戳、虚拟墙和方向证据",options[0]);
+        CheckBox data=check(p,free()?"拍摄质量、位姿与引导记录":"轨迹、时间戳、虚拟墙和方向证据",options[0]);
         CheckBox videos=check(p,"全部原始视频",options[1]);
-        CheckBox pics=check(p,free()?"建模 JPG 和逐帧贴图素材":"本路缩略图和原片提取的建模 JPG",options[2]&&options[0]);
+        CheckBox pics=check(p,free()?"从原片选出的参考图 JPG":"本路缩略图和原片提取的建模 JPG",options[2]&&options[0]);
         CheckBox all=check(p,"附带同项目其他道路的参考图与归档位置",projectRefs);
         if(free()){all.setChecked(false);all.setVisibility(View.GONE);}all.setEnabled(pics.isChecked());
         pics.setOnCheckedChangeListener((v,on)->{all.setEnabled(on);if(!on)all.setChecked(false);});

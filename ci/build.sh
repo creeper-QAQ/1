@@ -16,7 +16,7 @@ if [ -f app/src/main/java/cn/roadlens/SpaceReviewActivity.java ]; then
     unzip -Z1 "$APK" | grep 'lib/arm64-v8a/libopencv_java4.so'
     unzip -Z1 "$APK" | grep 'lib/x86_64/libopencv_java4.so'
     mkdir -p dist
-    cp "$APK" dist/RoadLens-0.3.3.apk
+    cp "$APK" dist/RoadLens-0.3.4.apk
     cp manifest.txt signature.txt dist/
     git rev-parse HEAD > dist/revision.txt
     cp -r app/build/test-results/testDebugUnitTest dist/tests

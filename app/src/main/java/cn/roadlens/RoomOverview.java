@@ -19,11 +19,13 @@ final class RoomOverview {
     boolean full;
     int[] live=new int[0],level=new int[0];
     boolean[] covered=new boolean[0];
+    // Maps each current sample to a depth-matched world triangle, or -1 for a gap.
+    int[] owner=new int[0];
     private int[] vertex,first,second;
     private float[] centerX,centerY;
     private void buffers(int n){
         if(covered.length>=2*n)return;
-        covered=new boolean[2*n];
+        covered=new boolean[2*n];owner=new int[2*n];
         live=new int[2*n];level=new int[2*n];
         centerX=new float[2*n];centerY=new float[2*n];
         vertex=new int[n];first=new int[n];second=new int[n];
@@ -53,18 +55,18 @@ final class RoomOverview {
             nearest[i]=k;px[i]=a-.5f;py[i]=b-.5f;
         }
     }
-    private boolean cover(int id,float ax,float ay,float bx,float by,float cx,float cy,float area){
+    private boolean cover(int face,int id,float ax,float ay,float bx,float by,float cx,float cy,float area){
         if(id<0||covered[id])return false;
         float x=centerX[id]-ax,y=centerY[id]-ay;
         float b=(x*cy-y*cx)/area,c=(bx*y-by*x)/area;
         if(!(b>=-.012f&&c>=-.012f&&b+c<=1.012f))return false;
-        covered[id]=true;return true;
+        covered[id]=true;owner[id]=face;return true;
     }
     void update(RoomMesh.Scan s,RoomMesh.Overlay o,float[] projection,boolean collect){
         int w=s.w,h=s.h;
         visible=0;
         buffers(w*h);
-        Arrays.fill(covered,false);Arrays.fill(first,-1);Arrays.fill(second,-1);Arrays.fill(vertex,-1);
+        Arrays.fill(owner,-1);Arrays.fill(covered,false);Arrays.fill(first,-1);Arrays.fill(second,-1);Arrays.fill(vertex,-1);
         if(o.n==0)return;
         for(int j=0;j<o.n;j++){
             int a=o.ids[j*3],b=o.ids[j*3+1],c=o.ids[j*3+2];
@@ -86,8 +88,8 @@ final class RoomOverview {
             boolean keep=false;
             for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){
                 int k=y*w+x;
-                keep|=cover(first[k],ax,ay,bx,by,cx,cy,area);
-                keep|=cover(second[k],ax,ay,bx,by,cx,cy,area);
+                keep|=cover(j,first[k],ax,ay,bx,by,cx,cy,area);
+                keep|=cover(j,second[k],ax,ay,bx,by,cx,cy,area);
             }
             if(keep){
                 live[visible]=j;
@@ -99,6 +101,7 @@ final class RoomOverview {
         for(int j=0;j<o.n;j++){
             if(covered[j])continue;
             if(faces>=MAX_TRI||vertices+3>MAX_VERTS){full=true;break;}
+            owner[j]=faces;
             for(int k=0;k<3;k++)indices[3*faces+k]=emit(s,o.ids[3*j+k]);
             faces++;
         }

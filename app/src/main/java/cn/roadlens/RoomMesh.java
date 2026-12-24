@@ -9,6 +9,9 @@ import static java.lang.Math.*;
 /** Coordinates in metres relative to a single tracked AR anchor. A depth frame is never
  * replaced by a plane. Empty pixels and discontinuities always stay open. */
 final class RoomMesh {
+    final boolean persistFaces;
+    RoomMesh(){this(true);}
+    RoomMesh(boolean persistFaces){this.persistFaces=persistFaces;}
     static final float GRID=.048f;
     static final int LIMIT=180000,MAX_FACES=305000;
     static final class Node {
@@ -53,6 +56,7 @@ final class RoomMesh {
     static final class Overlay {
         final int w,h;
         final int[] ids,states,vertexState;
+        boolean[] framed;
         int n,seen,raw,confirmed,goal=-1;
         float[] goal3;
         Overlay(int w,int h){
@@ -95,6 +99,7 @@ final class RoomMesh {
             }
             view[i]=v;o.vertexState[i]=v==null?0:v.varied?3:v.views>1?2:1;
             if(v!=null&&v.varied){o.confirmed++;continue;}
+            if(!persistFaces)continue;
             float u=o.u(i),t=o.v(i);
             if(u<.1||u>.9||t<.18||t>.76||u>.67&&t<.35)continue;
             float weight=(float)(-sq(u-.5)-sq(t-.48))+(s.supported[i]?.12f:0)+(v!=null?.06f:0);
@@ -121,7 +126,7 @@ final class RoomMesh {
             state=(a.varied&&b.varied&&c.varied)?3:(min(a.views,min(b.views,c.views))>=2?2:1);
         }
         o.ids[o.n*3]=i;o.ids[o.n*3+1]=j;o.ids[o.n*3+2]=k;o.states[o.n++]=state;
-        if(!active||state<2||a==b||a==c||b==c)return;
+        if(!persistFaces||!active||state<2||a==b||a==c||b==c)return;
         if(faces.size()>=MAX_FACES){full=true;return;}
         long id=key((a.x+b.x+c.x)/3,(a.y+b.y+c.y)/3,(a.z+b.z+c.z)/3,.023f);
         if(!faces.containsKey(id))faces.put(id,new Face(a,b,c));

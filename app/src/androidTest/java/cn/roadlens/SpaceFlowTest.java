@@ -168,6 +168,20 @@ public class SpaceFlowTest {
                 assertEquals("t"+Math.min(3,n),report.getString("lastModel"));
                 if(n==4)assertTrue(last.getString("suggestion").contains("复核证据不足"));
             }
+            for(int n=5;n<=6;n++){
+                File take=Archive.dir(sessions,"t"+n);
+                java.nio.file.Files.copy(movie.toPath(),new File(take,"video.mp4").toPath());
+                Movie.inspect(take,"guide");
+                Archive.save(new File(take,"space.json"),new JSONObject()
+                    .put("scanId","guide").put("guideOnly",true).put("multiAngleVertices",n-5)
+                    .put("guideObservations",6).put("newMarks",n==5?12:3).put("cumulativeMarks",n==5?12:15)
+                    .put("lastVisibleGroups",n==5?1:0));
+                JSONObject report=Archive.obj(SpaceReport.save(road));
+                assertEquals(n,report.getInt("readable"));assertEquals(4,report.getInt("models"));
+                JSONObject last=report.getJSONArray("takes").getJSONObject(n-1);
+                assertTrue(last.getString("suggestion").contains(n==5?"成片橙点":"未发现成片"));
+                if(n==6)assertEquals(1,last.getInt("newMulti"));
+            }
             Exporter export=new Exporter(ctx.getContentResolver(),(a,b,c)->{});
             export.prepare(road,true,true,true);
             int videos=0,models=0,sketches=0;
@@ -176,8 +190,8 @@ public class SpaceFlowTest {
                 if(item.name.endsWith("/overview.ply"))sketches++;
                 if(item.name.endsWith("/video.mp4"))videos++;
             }
-            assertEquals(4,videos);assertEquals(3,models);assertEquals(3,sketches);
-            Log.i("RoadLensCheck","space archive: 4 test clips / 3 anchors, 3 verified + 3 overview snapshots, repeated mesh delta=0, export selection OK");
+            assertEquals(6,videos);assertEquals(3,models);assertEquals(3,sketches);
+            Log.i("RoadLensCheck","space archive: 4 legacy + 2 guide-only clips, no added models, reshoot and export selection OK");
         }finally{Archive.remove(project);}
     }
     private static int pixel(int x,int y){
@@ -218,7 +232,7 @@ public class SpaceFlowTest {
                 c.drawColor(Color.rgb(12,160+j,24));producer.unlockCanvasAndPost(c);
                 texture.updateTexImage();
                 if(j==12)preparePlanes(shader);
-                shader.present(video,1000000000L+j*66666666L,1260,2240);
+                shader.present(video,1000000000L+j*50000000L,1260,2240);
                 if(j==8||j==15){
                     int[] viewport=new int[4];
                     android.opengl.GLES20.glGetIntegerv(0x0BA2,viewport,0);
@@ -227,12 +241,27 @@ public class SpaceFlowTest {
                         int col=pixel(x,y);
                         assertTrue("dark/missing preview "+x+","+y+" "+Integer.toHexString(col),Color.green(col)>95&&Color.red(col)<72);
                     }
-                    shader.segments.clear();
-                    shader.segments.put(new float[]{.4f,.6f,0,3,.9f,.6f,0,3});shader.count=2;
-                    shader.draw(new float[]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},1260,2240);
+                    float[] clip={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+                    float[] vertices={.40f,.6f,0,.98f,.6f,0,.42f,.96f,0};
+                    int[] ids={0,1,2};
+                    GuidePainter guide=shader.guide;
+                    int base=pixel(1008,1926);
+                    guide.begin(1000);guide.add(vertices,ids,0,0,0);
+                    guide.draw(clip,1260,2240,1140,false);
+                    int flash=pixel(1008,1926);
+                    assertTrue("new evidence should light up",Color.red(flash)>Color.red(base)+30);
+                    shader.camera(1260,2240);guide.draw(clip,1260,2240,1900,false);
+                    assertTrue("flash must fade",Math.abs(Color.red(pixel(1008,1926))-Color.red(base))<12);
                     boolean found=false;
                     for(int y=1789;y<=1795;y++)if(Color.blue(pixel(1030,y))>75)found=true;
-                    assertTrue("mesh must appear even beyond the recorder rectangle",found);
+                    assertTrue("white line beyond the recorder rectangle",found);
+                    shader.camera(1260,2240);guide.draw(clip,1260,2240,1900,true);
+                    assertTrue("hide the white layer in gap mode",Math.abs(Color.red(pixel(1030,1793))-Color.red(base))<5);
+                    guide.begin(2000);guide.add(vertices,ids,0,0,1);
+                    guide.draw(clip,1260,2240,2000,true);
+                    assertTrue("amber pending sample in gap mode",Color.red(pixel(1008,1926))>155);
+                    assertEquals(0,android.opengl.GLES20.glGetError());
+                    Log.i("RoadLensCheck","guide flash, white settle, hidden outlines and amber gaps OK, YUV="+shader.cpu);
                     Log.i("RoadLensCheck","preview 1260x2240 + recorder 720x1280, 9 pixels and upper-right line OK, YUV="+shader.cpu);
                 }
                 SystemClock.sleep(48);
@@ -246,6 +275,15 @@ public class SpaceFlowTest {
         MediaMetadataRetriever r=new MediaMetadataRetriever();
         try{
             r.setDataSource(movie.getPath());Bitmap b=r.getFrameAtTime(0);
+            // Read the encoded frames that had bright overlays on the display.
+            for(int n:new int[]{8,15}){
+                Bitmap sample=r.getFrameAtIndex(n);
+                assertNotNull(sample);
+                int clean=sample.getPixel(576,179);
+                assertTrue("no burned-in guide",Color.green(clean)>95&&Color.red(clean)<75);
+                sample.recycle();
+            }
+            Log.i("RoadLensCheck","clean encoded preview under the guide, frames 8 and 15");
             assertNotNull(b);assertEquals(720,b.getWidth());assertEquals(1280,b.getHeight());
             int color=b.getPixel(360,640);assertTrue(Color.green(color)>100&&Color.red(color)<65);
             Log.i("RoadLensCheck","test-only OES fixture -> AVC decoded "+b.getWidth()+"x"+b.getHeight()+" bytes="+movie.length());

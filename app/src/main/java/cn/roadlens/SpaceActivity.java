@@ -45,9 +45,17 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             ui.say(useCpu?"已切换到相机 YUV 画面，细节和帧率可能降低":"已切换到标准相机纹理");
         }});
     }
-    volatile File pausedMesh;
+    volatile boolean gapsOnly;
+    Button filter;
+    void showGaps(boolean only){
+        gapsOnly=only;
+        filter.setText(only?"看白线":"只看待补");
+        filter.setTextColor(only?0xff201907:WHITE);
+        filter.setBackground(ui.box(only?0xffffd792:0xff264945,13));
+    }
     volatile boolean betweenClips;
-    int variedAtStart;
+    int markedAtStart,framesAtStart,finalGaps=-1;
+    long lastValidView;
     volatile boolean active;
     boolean warning,finishing;
     ArPreflight startup;
@@ -55,14 +63,12 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
     volatile Take take;
     String scanId;
     final SpaceGl painter=new SpaceGl();
-    final RoomMesh mesh=new RoomMesh();
-    final RoomOverview overview=new RoomOverview();
-    boolean allowOverview;
-    int sketchStart;
+    RoomMesh mesh=new RoomMesh(false);
+    SweepGuide guide=new SweepGuide();
+    boolean allowSweep;
     final AtomicBoolean failed=new AtomicBoolean();
     Anchor anchor;
     SpaceGl.Video video;
-    SpaceFrames photos;
     DepthSamples sampler;
     int w,h,rotation;
     long stamp,analysisAt,lastHud,geometryAt;
@@ -104,32 +110,32 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             if(k>0&&(scene.getWidth()!=ratio*k||scene.getHeight()!=other*k))
                 scene.setLayoutParams(new FrameLayout.LayoutParams(k*ratio,k*other,Gravity.CENTER));
         });
-        title=ui.txt("自由空间   ·   正在检查深度",14,WHITE,true);title.setBackground(ui.box(0xe0173232,22));
-        title.setMaxWidth(Math.max(ui.dp(135),getResources().getDisplayMetrics().widthPixels-ui.dp(142)));
-        title.setPadding(ui.dp(10),ui.dp(9),ui.dp(10),ui.dp(9));
-        FrameLayout.LayoutParams top=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
-        top.setMargins(ui.dp(12),ui.dp(10),0,0);root.addView(title,top);
-        source=ui.button("画面 · 标准",0xe0173232,WHITE,()->chooseSource(!compatibility));
-        source.setTextSize(13);source.setPadding(ui.dp(12),ui.dp(8),ui.dp(12),ui.dp(8));
-        FrameLayout.LayoutParams sourceLp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.TOP);
-        sourceLp.setMargins(0,ui.dp(6),ui.dp(10),0);root.addView(source,sourceLp);
-        LinearLayout panel=ui.col();panel.setPadding(ui.dp(13),ui.dp(10),ui.dp(13),ui.dp(12));panel.setBackground(ui.box(0xe5102929,18));
-        tip=ui.txt(warningText,16,WHITE,true);panel.addView(tip);
-        detail=ui.txt("白线 空间估计   蓝 采样   青绿 多角度",12,0xffc5dfdc,false);ui.add(panel,detail,5);
-        LinearLayout row=ui.row();ui.add(panel,row,9);
-        mark=ui.button("留图",0xff264945,WHITE,()->{
+        LinearLayout header=ui.row();header.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout.LayoutParams top=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
+        top.setMargins(ui.dp(9),ui.dp(6),ui.dp(9),0);root.addView(header,top);
+        title=ui.txt("等待定位",14,WHITE,true);title.setBackground(ui.box(0xd0173232,22));
+        title.setGravity(Gravity.CENTER);title.setPadding(ui.dp(5),ui.dp(10),ui.dp(5),ui.dp(10));ui.flex(header,title);
+        mark=ui.button("留图",0xd0173232,WHITE,()->{
             if(changing)return;
             Take a=take;
-            if(a!=null){a.mark();ui.say("已标记，结束时优先选图");return;}
-            File model=pausedMesh;
-            if(model!=null&&model.isFile()){
-                startActivity(new Intent(this,SpaceReviewActivity.class).putExtra("file",model.getAbsolutePath()));
-            }else ui.say("还没有能回看的三角面，请缓慢横移后再暂停");
+            if(a!=null){a.mark();ui.say("已标记，结束时优先选图");}
         });
-        mark.setEnabled(false);
+        mark.setTextSize(13);mark.setVisibility(View.INVISIBLE);
+        LinearLayout.LayoutParams small=new LinearLayout.LayoutParams(ui.dp(64),-2);
+        small.setMargins(ui.dp(5),0,ui.dp(5),0);header.addView(mark,small);
+        source=ui.button("画面 · 标准",0xd0173232,WHITE,()->chooseSource(!compatibility));
+        source.setTextSize(13);source.setPadding(ui.dp(8),ui.dp(8),ui.dp(8),ui.dp(8));header.addView(source);
+        LinearLayout panel=ui.col();panel.setPadding(ui.dp(10),ui.dp(10),ui.dp(10),ui.dp(10));
+        panel.setBackground(ui.box(0xdd0b2424,20));
+        tip=ui.txt(warningText,15,WHITE,true);tip.setGravity(Gravity.CENTER);panel.addView(tip);
+        detail=ui.txt("白线  已取景     橙点  待补     无深度  未知",12,0xffc5dfdc,false);
+        detail.setGravity(Gravity.CENTER);ui.add(panel,detail,5);
+        LinearLayout row=ui.row();ui.add(panel,row,9);
+        filter=ui.button("只看待补",0xff264945,WHITE,()->{if(!changing)showGaps(!gapsOnly);});
+        filter.setTextSize(14);filter.setEnabled(false);filter.setAlpha(.52f);
         shutter=ui.button("开始扫描",LIME,INK,()->{if(!changing){if(take==null)start();else stop(false);}});
         shutter.setEnabled(false);exit=ui.button("返回",0xff264945,WHITE,()->{if(!changing)stop(true);});
-        ui.flex(row,mark);ui.flex(row,shutter);ui.flex(row,exit);
+        ui.flex(row,filter);ui.flex(row,shutter);ui.flex(row,exit);
         FrameLayout.LayoutParams area=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
         area.setMargins(ui.dp(10),0,ui.dp(10),ui.dp(10));root.addView(panel,area);setContentView(root);ui.inset(root);
     }
@@ -188,7 +194,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             if(isFinishing()||isDestroyed())return;
             warning=true;ready=false;shutter.setEnabled(false);tip.setText(why);
             if(take!=null){stop(true);ui.say(why+"，已请求保存");return;}
-            new AlertDialog.Builder(this).setTitle("深度扫描无法启动").setMessage(why+"\n可改用普通相机采集。普通模式保留录像、跟踪和选图，不生成米制空间网格。")
+            new AlertDialog.Builder(this).setTitle("深度扫描无法启动").setMessage(why+"\n可改用普通相机采集。普通模式保留录像、纹理跟踪和选图，无法显示贴面白线。")
                 .setPositiveButton("普通采集",(dlg,i)->{setResult(RESULT_FIRST_USER);finish();})
                 .setNegativeButton("返回",(dlg,i)->finish()).setOnCancelListener(dlg->finish()).show();
         });
@@ -204,10 +210,15 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 a.meta.put("type","depth").put("scanId",scanId).put("cumulativeAnchor",true);
                 File cfg=new File(a.dir,"camera.json");
                 Archive.save(cfg,Archive.obj(cfg).put("analysis","ARCore camera Y + depth, approximate time").put("mode","depth"));
-                photos=new SpaceFrames();video=new SpaceGl.Video();video.open(a.video,h>=w);a.begin();telemetry.take=a;
-                stamp=0;analysisAt=0;variedAtStart=mesh.varied;betweenClips=false;
-                checksLeft=6;blackChecks=0;lastCheck=0;cpuFrames=0;sketchStart=overview.faces;
-                runOnUiThread(()->{changing=false;mark.setText("留图");mark.setEnabled(true);shutter.setText("暂停");shutter.setEnabled(true);exit.setText("结束");});
+                video=new SpaceGl.Video();video.open(a.video,h>=w);a.begin();telemetry.take=a;
+                stamp=0;analysisAt=0;markedAtStart=guide.marked;framesAtStart=guide.frames;
+                finalGaps=-1;lastValidView=0;betweenClips=false;
+                checksLeft=6;blackChecks=0;lastCheck=0;cpuFrames=0;
+                runOnUiThread(()->{
+                    changing=false;mark.setVisibility(View.VISIBLE);showGaps(false);
+                    filter.setEnabled(true);filter.setAlpha(1f);
+                    shutter.setText("暂停");shutter.setEnabled(true);exit.setText("结束");
+                });
             }catch(Exception ex){
                 Log.e("Space","record",ex);if(take!=null)seal("启动失败");
                 changing=false;problem("深度录像启动失败 · "+ex.getClass().getSimpleName());
@@ -216,22 +227,23 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
     }
     void stop(boolean leave){
         if(take==null){if(leave)finish();return;}
-        changing=true;finishing=leave;shutter.setEnabled(false);tip.setText("正在保存视频和局部网格…");
+        changing=true;finishing=leave;shutter.setEnabled(false);tip.setText("正在保存原片和拍摄记录…");
         glView.queueEvent(()->{
-            Take part=take;
             boolean ok=seal(leave?"结束扫描":"暂停封段");
-            if(!leave&&part!=null){
-                File ply=new File(part.dir,"overview.ply");
-                if(!ply.isFile())ply=new File(part.dir,"room.ply");
-                pausedMesh=ok&&ply.isFile()?ply:null;
+            if(!leave){
+                if(!ok){
+                    guide=new SweepGuide();mesh=new RoomMesh(false);geometryAt=0;
+                    scanId=Archive.id();painter.guide.count=0;
+                }
                 betweenClips=true;
             }
             runOnUiThread(()->{
                 if(isDestroyed())return;
                 changing=false;setResult(RESULT_OK);
-                if(!ok)ui.say("本段封装或网格保存异常，返回后请检查");
+                if(!ok)ui.say("本段保存异常，请检查原片。后续引导重新开始");
                 if(leave)finish();else{
-                    mark.setText("三维回看");mark.setEnabled(pausedMesh!=null);
+                    if(!ok)hud.clearMap();
+                    mark.setVisibility(View.INVISIBLE);showGaps(true);
                     shutter.setText("继续");shutter.setEnabled(true);exit.setText("完成");
                 }
             });
@@ -242,14 +254,14 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
         String err="";
         try{
             if(video!=null)err=video.close();
-            if(photos!=null){photos.finish();err+=photos.error;}
-            mesh.save(new File(a.dir,"room.ply"));
-            overview.save(new File(a.dir,"overview.ply"));
+            int gaps=lastValidView==0||Take.now()-lastValidView>1800000000L?-1:finalGaps;
             Archive.save(new File(a.dir,"space.json"),new JSONObject().put("scanId",scanId).put("anchor","local_m")
-              .put("photoError",photos==null?"":photos.error).put("acceptedDepthFrames",mesh.frames).put("vertices",mesh.nodes.size()).put("multiAngleVertices",mesh.varied)
-              .put("overviewFaces",overview.faces).put("overviewFrames",overview.updates).put("overviewVertices",overview.vertices)
-              .put("overviewFull",overview.full).put("overviewVerified",false)
-              .put("faces",mesh.faces.size()).put("limitReached",mesh.full).put("cumulative",true).put("submittedFrames",video==null?0:video.frames).put("yuvFrames",cpuFrames));
+              .put("guideOnly",true).put("coverageMetric","framing_evidence_only")
+              .put("guideObservations",guide.frames-framesAtStart).put("newMarks",guide.marked-markedAtStart)
+              .put("cumulativeMarks",guide.marked).put("lastVisibleGroups",gaps)
+              .put("acceptedDepthFrames",mesh.frames).put("multiAngleVertices",mesh.varied)
+              .put("limitReached",guide.history.full).put("cumulative",true)
+              .put("submittedFrames",video==null?0:video.frames).put("yuvFrames",cpuFrames));
         }catch(Exception ex){err+=" "+ex;Log.e("Space","save",ex);}
         try{
             a.finish(err.isEmpty()?why:"本段需检查",err,false,12);
@@ -333,15 +345,18 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                         boolean good=quality(f,photo,now,pose);
                         if(tracked){
                             scan=sampler.depth(f,photo,local,now/1000000L);
-                            boolean accepted=take!=null&&good&&sampler.fresh;
-                            addToMap=take!=null&&allowOverview&&sampler.denseFresh;
+                            boolean accepted=send&&good&&sampler.fresh;
+                            addToMap=send&&allowSweep&&sampler.denseFresh;
                             current=mesh.apply(scan,accepted);
-                            overview.update(scan,current,clip,addToMap);
-                            painter.stage(scan,current,overview,addToMap);
+                            guide.update(scan,current,clip,addToMap);
+                            painter.guide.stage(scan,current,guide);
                             geometryAt=now;
-                            if(accepted&&current.raw>=15&&photos!=null)photos.consider(take,scan,photo,camera.getImageIntrinsics(),clip,now);
-                            if(take!=null)take.line("depth",now+","+(now-take.started)/1000000+","+current.seen+","+current.raw+","+
-                                current.confirmed+","+mesh.nodes.size()+","+mesh.faces.size()+","+accepted);
+                            if(send){
+                                finalGaps=current.n>0&&guide.marked>0?guide.groups:-1;
+                                lastValidView=finalGaps<0?0:now;
+                                take.line("depth",now+","+(now-take.started)/1000000+","+current.seen+","+current.raw+","+
+                                    current.confirmed+","+guide.visible+","+guide.pending+","+guide.groups+","+addToMap+","+accepted);
+                            }
                         }
                     }
                 }catch(NotYetAvailableException waiting){warningText="缓慢平移，等待深度";}
@@ -355,24 +370,34 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             }else if(cpuReady||!compatibility)missingCpuAt=0;
             painter.present(send?video:null,f.getTimestamp(),w,h);
             if(send){take.cameraCount++;if(painter.cpu)cpuFrames++;}
-            if(tracked&&geometryAt>0&&now-geometryAt<360000000L)painter.draw(clip,w,h);
+            if(!tracked){geometryAt=0;lastValidView=0;}
+            boolean live=tracked&&geometryAt>0&&now-geometryAt<360000000L;
+            if(live)painter.guide.draw(clip,w,h,now/1000000L,gapsOnly);
             if(addToMap||now-lastHud>=110000000L){
                 lastHud=now;
                 float x=-1,y=-1;
-                if(tracked&&now-geometryAt<360000000L&&current!=null&&current.goal3!=null){
-                    float[] p=current.goal3;
+                if(live&&guide.target!=null){
+                    float[] p=guide.target;
                     Matrix.multiplyMV(point,0,clip,0,new float[]{p[0],p[1],p[2],1},0);
                     if(point[3]>0){x=.5f+.5f*point[0]/point[3];y=.5f-.5f*point[1]/point[3];}
                 }
                 Take a=take;
                 boolean rec=a!=null;
                 long seconds=rec?(now-a.started)/1000000000L:0;
-                String headline=rec?String.format(Locale.CHINA,"● %02d:%02d   速览 %,d 面",seconds/60,seconds%60,overview.faces):"自由空间  ·  "+(tracked?"已定位":"等待跟踪");
-                String hint=mesh.full||overview.full?"已到局部网格上限，请结束分区":!tracked?"跟踪暂停，回到有纹理的区域":
-                    now-geometryAt>600000000?"缓慢横移，等待深度":!rec?(betweenClips?(pausedMesh==null?"还缺稳定三角面，点继续并缓慢横移":"可先三维回看，再点继续补扫缺口"):"对准有纹理的表面，点开始扫描"):
-                    !warningText.isEmpty()?warningText:current==null||current.raw<10?"白线是估计轮廓，移近有纹理的地方":x<0?"转向相邻区域，检查边界":"沿墙缓慢扫过，再侧移补足光球处";
-                String info=betweenClips?"本段速览新增 "+(overview.faces-sketchStart)+" 面 · 多角度新增 "+(mesh.varied-variedAtStart)+" 点":
-                    "白 估计   蓝 采样   青绿 多角度   ·   复核 "+mesh.faces.size()+" 面";
+                String headline=rec?String.format(Locale.CHINA,"●  %02d:%02d",seconds/60,seconds%60):
+                    betweenClips?"已暂停":tracked?"已定位":"等待定位";
+                String hint=!tracked?"缓慢横移，让相机找到纹理":
+                    !live||current==null||current.n==0?"缓慢横移，等待可靠深度":
+                    guide.history.full?"引导记录已满，请结束后另开一段":
+                    !rec&&!betweenClips?"对准桌角或墙面，点开始扫描":
+                    !rec?(guide.marked==0?"还没有白线，点继续并缓慢横移":
+                        guide.groups>0?"对准橙点，点继续补拍":"慢慢转动查看别处，暂停时不会新增"):
+                    !warningText.isEmpty()?warningText:
+                    guide.marked==0?"先稳一下，等第一片白线出现":
+                    x>0&&x<1&&y>0&&y<1?"把光球移到准星附近，稍停片刻":
+                    guide.groups>0?"把边缘的待补处移进画面":"扫向相邻表面，保留一些重叠";
+                String info=gapsOnly?"橙点  待补     白线已隐藏     无深度  未知":
+                    "白线  已取景     橙色  待补     无深度  未知";
                 boolean plot=addToMap;
                 float ux=x,uy=y;RoomMesh.Scan shown=scan;RoomMesh.Overlay o=current;
                 runOnUiThread(()->{
@@ -389,14 +414,14 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
         }catch(Exception|LinkageError|OutOfMemoryError e){Log.e("Space","draw",e);problem("AR 取景中断 · "+e.getClass().getSimpleName());}
     }
     boolean quality(Frame f,Image photo,long now,Pose pose){
-        allowOverview=false;
+        allowSweep=false;
         Take a=take;if(a==null)return false;
         Sample s=telemetry.sample(now);s.ms=(now-a.started)/1000000;s.source="ar_y";s.frameNs=photo.getTimestamp();s.session=a.dir.getName();
         int[] pixels=DepthSamples.luma(photo);
         Vision.Result result=a.vision.measure(pixels,s.ms,s.turn,Double.NaN);
         s.hash=Vision.fingerprint(pixels);s.motion=result.motion;s.issue=result.issue;s.linked=result.linked;s.repeat=result.repeat;
         // A smooth wall can have estimated shape without being a usable texture.
-        allowOverview=result.mean>=28&&result.mean<=229&&result.dark<.56&&result.light<.65&&!(s.turn>48);
+        allowSweep=SweepGuide.usable(result,s.turn);
         warningText=s.issue;
         long ms=(Take.now()-now)/1000000;a.latencyMax=Math.max(ms,a.latencyMax);
         a.line("quality_samples",s.csv(result,ms));a.count++;

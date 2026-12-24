@@ -37,12 +37,25 @@ final class SpaceReport {
             File stats=new File(dir,"space.json");
             if(stats.exists()){
                 JSONObject m=Archive.obj(stats);String id=m.getString("scanId");
-                int faces=m.getInt("faces"),multi=m.getInt("multiAngleVertices");
+                int faces=m.optInt("faces"),multi=m.getInt("multiAngleVertices");
                 if(snapshots.containsKey(id)){
                     int delta=multi-snapshots.get(id);
                     change="本次连续扫描新增 "+delta+" 个多角度采样点";p.put("newMulti",delta);
                 }else change="独立坐标空间 · 未与其他扫描合并";
                 snapshots.put(id,multi);p.put("space",m);
+                if(m.optBoolean("guideOnly")){
+                    int fresh=m.optInt("newMarks"),gaps=m.optInt("lastVisibleGroups",-1);
+                    if(!p.has("newMulti"))change="独立取景 · 白线仅在本次扫描内保留";
+                    else change=fresh>0?"补拍中记录到了新表面":"本段没有新增白线";
+                    if(m.optBoolean("limitReached"))hint="引导记录已满，下次分区拍摄";
+                    else if(m.optInt("guideObservations")==0)hint="本段缺少可用的深度观察。检查光线，缓慢侧移再拍";
+                    else if(n>0&&ok<n*.6)hint="画质风险较多，放慢移动并检查对焦";
+                    else if(m.optInt("cumulativeMarks")==0)hint="重复取景不足，在目标上停稳片刻再扫向相邻区域";
+                    else if(gaps>0)hint="最后取景里还有成片橙点，回看片尾，补拍墙角或遮挡边缘";
+                    else if(gaps<0)hint="最后取景没有可靠深度，请回看片尾并检查遮挡";
+                    else hint="最后取景未发现成片待补处，仍要检查画面外和遮挡处";
+                    lines.append("- ").append(dir.getName()).append("　").append(change).append("\n");
+                }else{
                 int quick=m.optInt("overviewFaces");
                 boolean overview=quick>0&&new File(dir,"overview.ply").isFile();
                 boolean strict=faces>0&&new File(dir,"room.ply").isFile();
@@ -55,7 +68,8 @@ final class SpaceReport {
                 if(m.optBoolean("overviewFull")||m.optBoolean("limitReached"))hint="局部网格已到上限，结束后另开一段扫描";
                 lines.append("- ").append(dir.getName()).append("　空间速览（估计）").append(overview?quick:0)
                     .append(" 面　复核网格 ").append(strict?faces:0).append(" 面\n");
-            }else change="普通相机 · 无米制网格";
+                }
+            }else change="普通相机 · 保留画质记录";
             if(meta.optDouble("avgFps",30)<15)hint="成片帧率偏低，先回放再决定补录";
             p.put("suggestion",hint);parts.put(p);
             lines.append("- ").append(dir.getName()).append("　画质合格样本 ").append(ok).append("/").append(n).append("　").append(hint).append("\n");
@@ -63,7 +77,7 @@ final class SpaceReport {
         out.put("readable",readable).put("models",scans).put("samples",samples).put("clear",clear).put("lastModel",last)
            .put("lastFaces",best).put("lastOverview",sketch).put("lastOverviewFaces",sketchFaces).put("comparison",change).put("takes",parts);
         Archive.save(new File(road,"space_report.json"),out);
-        Archive.write(new File(road,"report.md"),lines.append("\n").append(change).append("\n\n局部坐标为米。速览含平滑和插值估计，复核网格要求重复观测。两者均有误差，面数不代表已扫比例。\n").toString());
+        Archive.write(new File(road,"report.md"),lines.append("\n").append(change).append("\n\n白线表示录像期间在相同估计表面上有重复取景。取景与画质分开判断。遮挡处、画面外及深度缺失处仍未知，无法推算完整覆盖率。\n").toString());
         return new File(road,"space_report.json");
     }
 }

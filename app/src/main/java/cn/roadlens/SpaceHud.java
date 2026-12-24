@@ -21,6 +21,7 @@ final class SpaceHud extends View {
     float tx,ty,cx,cz,dx,dz;
     long stamp;boolean has,tracking;
     SpaceHud(Context ctx){super(ctx);unit=getResources().getDisplayMetrics().density;}
+    void clearMap(){map.eraseColor(Color.TRANSPARENT);radius=24;invalidate();}
     void update(float[] pose,RoomMesh.Scan s,RoomMesh.Overlay o,float x,float y,boolean recording){
         stamp=Take.now();tx=x;ty=y;has=x>0&&y>0&&x<1&&y<1;
         tracking=pose!=null;
@@ -29,11 +30,10 @@ final class SpaceHud extends View {
             include(cx,cz);
             if(recording&&s!=null&&o!=null){
                 p.setStyle(Paint.Style.FILL);p.setStrokeWidth(1.35f);
-                for(int i=0;i<s.depth.length;i+=2)if(s.depth[i]>0){
+                for(int i=0;i<s.depth.length;i+=2)if(s.depth[i]>0&&o.framed!=null&&o.framed[i]){
                     float mx=ORIGIN+s.xyz[i*3]*SCALE,mz=ORIGIN+s.xyz[i*3+2]*SCALE;
                     include(mx,mz);
-                    int state=o.vertexState[i];
-                    p.setColor(state>=3?0xe339e7ba:state>=1?0x7e99d8ff:0x2fe3efef);
+                    p.setColor(o.vertexState[i]>=3?0xdb39e7ba:0x67f3ffff);
                     ink.drawPoint(mx,mz,p);
                 }
                 p.setColor(0xfffbf1a0);ink.drawCircle(cx,cz,.85f,p);
@@ -56,7 +56,17 @@ final class SpaceHud extends View {
                 style(0xfffbf1a0,1.8f);c.drawLine(a,b,a+dx*11*d,b+dz*11*d,p);style(Color.WHITE,0);c.drawCircle(a,b,3*d,p);
             }
             if(has){
-                x=w*tx;y=h*ty;
+                float bx=w*tx,by=h*ty;
+                float dist=(float)hypot(bx-x,by-y);
+                if(dist>52*d){
+                    float ux=(bx-x)/dist,uy=(by-y)/dist;
+                    style(0xd0ffcf80,1.8f);
+                    float ax=x+ux*31*d,ay=y+uy*31*d;
+                    c.drawLine(ax,ay,ax-(ux*7+uy*6)*d,ay-(uy*7-ux*6)*d,p);
+                    c.drawLine(ax,ay,ax-(ux*7-uy*6)*d,ay-(uy*7+ux*6)*d,p);
+                }
+                x=bx;y=by;
+                style(0x65051e20,3.2f);c.drawCircle(x,y,d*17,p);
                 style(0xeaffffff,1.6f);c.drawCircle(x,y,d*17,p);
                 style(0xffffffff,0);p.setShader(new RadialGradient(x-4*d,y-4*d,16*d,new int[]{0xfffffff2,0xffffcf73,0xfff9772a},null,Shader.TileMode.CLAMP));
                 c.drawCircle(x,y,11*d,p);p.setShader(null);

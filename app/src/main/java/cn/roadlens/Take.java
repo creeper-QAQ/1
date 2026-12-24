@@ -61,7 +61,7 @@ final class Take {
     }
     void spaceLogs()throws IOException{
         log("poses","frame_ns,elapsed_ns,take_ms,tx,ty,tz,qx,qy,qz,qw,fx,fy,cx,cy,image_w,image_h");
-        log("depth","elapsed_ns,take_ms,valid_samples,supported_samples,varied_visible,local_nodes,local_faces,accepted");
+        log("depth","elapsed_ns,take_ms,valid_samples,supported_samples,varied_visible,framed_visible,pending_visible,pending_groups,guide_eligible,raw_eligible");
     }
     private void log(String key,String header)throws IOException{
         BufferedWriter w=Files.newBufferedWriter(new File(dir,key+".csv").toPath());logs.put(key,w);w.write(header+"\n");w.flush();
