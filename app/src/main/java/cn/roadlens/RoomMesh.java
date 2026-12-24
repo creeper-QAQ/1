@@ -47,6 +47,15 @@ final class RoomMesh {
         Scan(int w,int h,float[] p,long t){
             this.w=w;this.h=h;pose=p;time=t;int n=w*h;xyz=new float[n*3];depth=new float[n];color=new int[n];supported=new boolean[n];
         }
+        // The inverse display view is used as pose here. Reconstruct the
+        // exact ray that the preview projection will use, including crop and
+        // principal-point offset. The CPU image is only for colour and quality.
+        void screenSample(int i,float z,float u,float v,float[] p,int rgb,boolean raw){
+            float det=p[0]*p[5]-p[4]*p[1];
+            if(!Float.isFinite(det)||abs(det)<1e-7f)return;
+            float a=u+p[8],b=v+p[9];
+            sample(i,z,(a*p[5]-p[4]*b)/det,(p[1]*a-p[0]*b)/det,rgb,raw);
+        }
         void sample(int i,float z,float nx,float ny,int rgb,boolean raw){
             if(!(z>=.24f&&z<=7.5f&&Float.isFinite(nx)&&Float.isFinite(ny)))return;
             float x=z*nx,y=-z*ny;depth[i]=z;color[i]=rgb;supported[i]=raw;

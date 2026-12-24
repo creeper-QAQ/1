@@ -51,7 +51,7 @@ final class SpaceReport {
                     else if(m.optInt("guideObservations")==0)hint="本段缺少可用的深度观察。检查光线，缓慢侧移再拍";
                     else if(n>0&&ok<n*.6)hint="画质风险较多，放慢移动并检查对焦";
                     else if(m.optInt("cumulativeMarks")==0)hint="重复取景不足，在目标上停稳片刻再扫向相邻区域";
-                    else if(gaps>0)hint="最后取景里还有成片橙点，回看片尾，补拍墙角或遮挡边缘";
+                    else if(gaps>0)hint="最后取景里还有成片橙色区域，回看片尾，补拍墙角或遮挡边缘";
                     else if(gaps<0)hint="最后取景没有可靠深度，请回看片尾并检查遮挡";
                     else hint="最后取景未发现成片待补处，仍要检查画面外和遮挡处";
                     lines.append("- ").append(dir.getName()).append("　").append(change).append("\n");

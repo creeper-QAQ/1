@@ -9,7 +9,7 @@ final class SweepGuide {
     final RoomOverview history=new RoomOverview();
     final long[] first=new long[RoomOverview.MAX_TRI],born=new long[RoomOverview.MAX_TRI];
     int[] cell=new int[0],queue=new int[0],votes=new int[0];
-    boolean[] visited=new boolean[0];
+    boolean[] visited=new boolean[0],gaps=new boolean[0];
     int marked,visible,pending,groups,largest,frames;
     float[] target;
     private float best;
@@ -48,6 +48,7 @@ final class SweepGuide {
             if(k+w<w*h)end=enqueue(s,k+w,k,end);
         }
         if(end<6)return;
+        for(int i=0;i<end;i++)gaps[queue[i]]=true;
         groups++;largest=max(largest,end);cx/=end;cy/=end;
         float size=(float)log1p(end)*.22f;
         for(int i=0;i<end;i++){
@@ -66,24 +67,21 @@ final class SweepGuide {
     void update(RoomMesh.Scan s,RoomMesh.Overlay o,float[] projection,boolean record){
         history.update(s,o,projection,record);
         int n=s.w*s.h;
-        if(cell.length<n){cell=new int[n];queue=new int[n];visited=new boolean[n];votes=new int[n];}
-        Arrays.fill(cell,-1);Arrays.fill(votes,0);Arrays.fill(visited,false);
+        if(cell.length<n){cell=new int[n];queue=new int[n];visited=new boolean[n];gaps=new boolean[n];votes=new int[n];}
+        Arrays.fill(cell,-1);Arrays.fill(votes,0);Arrays.fill(visited,false);Arrays.fill(gaps,false);
         o.framed=new boolean[n];
         visible=pending=groups=largest=0;selected=-1;best=-Float.MAX_VALUE;
         if(record&&o.n>0)frames++;
         // A triangle may own multiple centroids. Never count them as multiple exposures.
         if(record)for(int j=0;j<o.n;j++){
             int id=history.owner[j];
-            if(id<0||born[id]!=0)continue;
+            if(id<0||born[id]!=0||!history.measured(id))continue;
             int lit=0;
             for(int k=0;k<3;k++)if(exposed(s.color[o.ids[3*j+k]]))lit++;
             if(lit<2)continue;
             if(first[id]==0){first[id]=max(1L,s.time);continue;}
             if(s.time-first[id]<95)continue;
-            int b=base(o,j);
-            float u=(b%s.w+1f)/s.w-.5f,v=(b/s.w+1f)/s.h-.5f;
-            // Stagger only the visual transition of accepted samples.
-            born[id]=s.time+(int)(285*sqrt(u*u+v*v))+((id*73)&63);
+            born[id]=s.time;
             marked++;
         }
         for(int j=0;j<o.n;j++){

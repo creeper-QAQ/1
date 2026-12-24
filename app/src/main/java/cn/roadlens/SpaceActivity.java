@@ -65,6 +65,16 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
     final SpaceGl painter=new SpaceGl();
     RoomMesh mesh=new RoomMesh(false);
     SweepGuide guide=new SweepGuide();
+    final AimLock lock=new AimLock();
+    int depthMisses,trackedSamples,trackingBreaks;
+    boolean lastTracked;
+    String shownHint="",nextHint="";
+    long nextSince;
+    String stableHint(String proposed,long now,boolean direct){
+        if(!proposed.equals(nextHint)){nextHint=proposed;nextSince=now;}
+        if(direct||shownHint.isEmpty()||now-nextSince>=280000000L)shownHint=proposed;
+        return shownHint;
+    }
     boolean allowSweep;
     final AtomicBoolean failed=new AtomicBoolean();
     Anchor anchor;
@@ -128,7 +138,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
         LinearLayout panel=ui.col();panel.setPadding(ui.dp(10),ui.dp(10),ui.dp(10),ui.dp(10));
         panel.setBackground(ui.box(0xdd0b2424,20));
         tip=ui.txt(warningText,15,WHITE,true);tip.setGravity(Gravity.CENTER);panel.addView(tip);
-        detail=ui.txt("白线  已取景     橙点  待补     无深度  未知",12,0xffc5dfdc,false);
+        detail=ui.txt("淡线  初见     白线  已取景     空白  未知",12,0xffc5dfdc,false);
         detail.setGravity(Gravity.CENTER);ui.add(panel,detail,5);
         LinearLayout row=ui.row();ui.add(panel,row,9);
         filter=ui.button("只看待补",0xff264945,WHITE,()->{if(!changing)showGaps(!gapsOnly);});
@@ -213,6 +223,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 video=new SpaceGl.Video();video.open(a.video,h>=w);a.begin();telemetry.take=a;
                 stamp=0;analysisAt=0;markedAtStart=guide.marked;framesAtStart=guide.frames;
                 finalGaps=-1;lastValidView=0;betweenClips=false;
+                depthMisses=trackedSamples=trackingBreaks=0;shownHint="";
                 checksLeft=6;blackChecks=0;lastCheck=0;cpuFrames=0;
                 runOnUiThread(()->{
                     changing=false;mark.setVisibility(View.VISIBLE);showGaps(false);
@@ -233,7 +244,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             if(!leave){
                 if(!ok){
                     guide=new SweepGuide();mesh=new RoomMesh(false);geometryAt=0;
-                    scanId=Archive.id();painter.guide.count=0;
+                    scanId=Archive.id();painter.guide.count=0;lock.clear();
                 }
                 betweenClips=true;
             }
@@ -261,6 +272,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
               .put("cumulativeMarks",guide.marked).put("lastVisibleGroups",gaps)
               .put("acceptedDepthFrames",mesh.frames).put("multiAngleVertices",mesh.varied)
               .put("limitReached",guide.history.full).put("cumulative",true)
+              .put("trackedSamples",trackedSamples).put("depthMisses",depthMisses).put("trackingBreaks",trackingBreaks)
               .put("submittedFrames",video==null?0:video.frames).put("yuvFrames",cpuFrames));
         }catch(Exception ex){err+=" "+ex;Log.e("Space","save",ex);}
         try{
@@ -343,14 +355,19 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                     if(analyze){
                         analysisAt=now;
                         boolean good=quality(f,photo,now,pose);
-                        if(tracked){
-                            scan=sampler.depth(f,photo,local,now/1000000L);
+                        float[] displayPose=new float[16];
+                        if(tracked&&Matrix.invertM(displayPose,0,mv,0)){
+                            if(send)trackedSamples++;
+                            scan=sampler.depth(f,photo,displayPose,proj,now/1000000L);
                             boolean accepted=send&&good&&sampler.fresh;
                             addToMap=send&&allowSweep&&sampler.denseFresh;
                             current=mesh.apply(scan,accepted);
                             guide.update(scan,current,clip,addToMap);
-                            painter.guide.stage(scan,current,guide);
-                            geometryAt=now;
+                            if(current.seen>0){
+                                painter.guide.stage(scan,current,guide);
+                                geometryAt=now;
+                            }else if(send)depthMisses++;
+                            lock.update(guide.target,scan.time,gapsOnly||betweenClips);
                             if(send){
                                 finalGaps=current.n>0&&guide.marked>0?guide.groups:-1;
                                 lastValidView=finalGaps<0?0:now;
@@ -359,7 +376,10 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                             }
                         }
                     }
-                }catch(NotYetAvailableException waiting){warningText="缓慢平移，等待深度";}
+                }catch(NotYetAvailableException waiting){
+                    if(send&&analyze&&tracked)depthMisses++;
+                    warningText="缓慢平移，等待深度";
+                }
             }
             if(compatibility&&next&&!cpuReady){
                 send=false;
@@ -370,40 +390,45 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             }else if(cpuReady||!compatibility)missingCpuAt=0;
             painter.present(send?video:null,f.getTimestamp(),w,h);
             if(send){take.cameraCount++;if(painter.cpu)cpuFrames++;}
-            if(!tracked){geometryAt=0;lastValidView=0;}
-            boolean live=tracked&&geometryAt>0&&now-geometryAt<360000000L;
+            if(!tracked){
+                geometryAt=0;lastValidView=0;lock.clear();
+                if(lastTracked&&take!=null)trackingBreaks++;
+            }
+            lastTracked=tracked;
+            boolean live=tracked&&geometryAt>0&&now-geometryAt<470000000L;
             if(live)painter.guide.draw(clip,w,h,now/1000000L,gapsOnly);
+            float x=-1,y=-1;
+            if(live&&lock.point!=null&&now-geometryAt<290000000L){
+                Matrix.multiplyMV(point,0,clip,0,lock.point,0);
+                if(point[3]>.05f){x=.5f+.5f*point[0]/point[3];y=.5f-.5f*point[1]/point[3];}
+            }
+            hud.aim(x,y);
             if(addToMap||now-lastHud>=110000000L){
                 lastHud=now;
-                float x=-1,y=-1;
-                if(live&&guide.target!=null){
-                    float[] p=guide.target;
-                    Matrix.multiplyMV(point,0,clip,0,new float[]{p[0],p[1],p[2],1},0);
-                    if(point[3]>0){x=.5f+.5f*point[0]/point[3];y=.5f-.5f*point[1]/point[3];}
-                }
                 Take a=take;
                 boolean rec=a!=null;
                 long seconds=rec?(now-a.started)/1000000000L:0;
                 String headline=rec?String.format(Locale.CHINA,"●  %02d:%02d",seconds/60,seconds%60):
                     betweenClips?"已暂停":tracked?"已定位":"等待定位";
-                String hint=!tracked?"缓慢横移，让相机找到纹理":
+                String proposed=!tracked?"缓慢横移，让相机找到纹理":
                     !live||current==null||current.n==0?"缓慢横移，等待可靠深度":
                     guide.history.full?"引导记录已满，请结束后另开一段":
                     !rec&&!betweenClips?"对准桌角或墙面，点开始扫描":
                     !rec?(guide.marked==0?"还没有白线，点继续并缓慢横移":
-                        guide.groups>0?"对准橙点，点继续补拍":"慢慢转动查看别处，暂停时不会新增"):
+                        guide.groups>0?"对准橙色区域，点继续补拍":"慢慢转动查看别处，暂停时不会新增"):
                     !warningText.isEmpty()?warningText:
                     guide.marked==0?"先稳一下，等第一片白线出现":
                     x>0&&x<1&&y>0&&y<1?"把光球移到准星附近，稍停片刻":
-                    guide.groups>0?"把边缘的待补处移进画面":"扫向相邻表面，保留一些重叠";
-                String info=gapsOnly?"橙点  待补     白线已隐藏     无深度  未知":
-                    "白线  已取景     橙色  待补     无深度  未知";
+                    guide.groups>0&&gapsOnly?"对准橙色区域，稍停片刻":"扫向相邻表面，保留一些重叠";
+                String hint=stableHint(proposed,now,!tracked||!rec);
+                String info=gapsOnly?"橙色  待补     白线已隐藏     无深度  未知":
+                    "淡线  初见     白线  已取景     空白  未知";
                 boolean plot=addToMap;
-                float ux=x,uy=y;RoomMesh.Scan shown=scan;RoomMesh.Overlay o=current;
+                RoomMesh.Scan shown=scan;RoomMesh.Overlay o=current;
                 runOnUiThread(()->{
                     if(isDestroyed())return;
                     title.setText(headline);if(!changing)tip.setText(hint);detail.setText(info);
-                    hud.update(local,shown,o,ux,uy,plot&&shown!=null);
+                    hud.update(local,shown,o,plot&&shown!=null);
                 });
                 if(rec&&seconds%3==0&&now-a.started>3000000000L){
                     if(!a.failure.isEmpty())problem("传感器日志异常");

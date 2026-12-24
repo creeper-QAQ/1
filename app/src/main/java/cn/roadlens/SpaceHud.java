@@ -18,12 +18,18 @@ final class SpaceHud extends View {
         if(span<ORIGIN)radius=min(ORIGIN,max(radius,(int)ceil(1.12f*span)+2));
     }
     final Canvas ink=new Canvas(map);
-    float tx,ty,cx,cz,dx,dz;
-    long stamp;boolean has,tracking;
+    float cx,cz,dx,dz;
+    long stamp;boolean tracking;
+    private volatile long aim=-1;
+    void aim(float u,float v){
+        long next=u>.045f&&v>.08f&&u<.955f&&v<.84f?
+            ((long)Math.round(u*65536)<<32)|(Math.round(v*65536)&0xffffffffL):-1L;
+        if(next!=aim){aim=next;postInvalidateOnAnimation();}
+    }
     SpaceHud(Context ctx){super(ctx);unit=getResources().getDisplayMetrics().density;}
     void clearMap(){map.eraseColor(Color.TRANSPARENT);radius=24;invalidate();}
-    void update(float[] pose,RoomMesh.Scan s,RoomMesh.Overlay o,float x,float y,boolean recording){
-        stamp=Take.now();tx=x;ty=y;has=x>0&&y>0&&x<1&&y<1;
+    void update(float[] pose,RoomMesh.Scan s,RoomMesh.Overlay o,boolean recording){
+        stamp=Take.now();
         tracking=pose!=null;
         if(tracking){
             cx=ORIGIN+pose[12]*SCALE;cz=ORIGIN+pose[14]*SCALE;dx=-pose[8];dz=-pose[10];
@@ -55,8 +61,9 @@ final class SpaceHud extends View {
                 float a=box.left+(cx-crop.left)*box.width()/crop.width(),b=box.top+(cz-crop.top)*box.height()/crop.height();
                 style(0xfffbf1a0,1.8f);c.drawLine(a,b,a+dx*11*d,b+dz*11*d,p);style(Color.WHITE,0);c.drawCircle(a,b,3*d,p);
             }
-            if(has){
-                float bx=w*tx,by=h*ty;
+            long packed=aim;
+            if(packed>=0){
+                float bx=w*(packed>>32)/65536f,by=h*(packed&0xffffffffL)/65536f;
                 float dist=(float)hypot(bx-x,by-y);
                 if(dist>52*d){
                     float ux=(bx-x)/dist,uy=(by-y)/dist;

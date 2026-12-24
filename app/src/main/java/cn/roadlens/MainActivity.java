@@ -121,7 +121,7 @@ public final class MainActivity extends ComponentActivity {
     }
     void home(){
         road=null;review=null;c=null;settings=null;
-        beginPage("home","沿途   /   0.3.4   本地工作区","空间采集");
+        beginPage("home","沿途   /   0.3.5   本地工作区","空间采集");
         u.info(body,"房间、展厅、庭院、街道，都可以从这里开始。");
         LinearLayout quick=u.card(body);quick.setBackground(u.box(INK,19));
         u.add(quick,u.txt("自由空间",21,LIME,true),1);
@@ -140,7 +140,7 @@ public final class MainActivity extends ComponentActivity {
         File[] projects=Archive.dirs(root);
         if(projects.length==0){
             LinearLayout p=u.card(body);u.title(p,"第一次扫描");
-            u.info(p,"缓慢横移扫过表面。白线表示录像中已重复取景，橙点表示当前可见的待补处。暂停查漏，点继续补拍。无深度的地方仍然未知。\n\n沿线任务可导入步行线，或先录一段单向轨迹，再选择起终点布置两侧虚拟墙。");
+            u.info(p,"缓慢横移扫过表面。白线表示录像中已重复取景，查漏时橙色区域表示当前可见的待补处。暂停查漏，点继续补拍。无深度的地方仍然未知。\n\n沿线任务可导入步行线，或先录一段单向轨迹，再选择起终点布置两侧虚拟墙。");
         }
         for(int k=projects.length-1;k>=0;k--){
             File project=projects[k];

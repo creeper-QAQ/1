@@ -179,7 +179,7 @@ public class SpaceFlowTest {
                 JSONObject report=Archive.obj(SpaceReport.save(road));
                 assertEquals(n,report.getInt("readable"));assertEquals(4,report.getInt("models"));
                 JSONObject last=report.getJSONArray("takes").getJSONObject(n-1);
-                assertTrue(last.getString("suggestion").contains(n==5?"成片橙点":"未发现成片"));
+                assertTrue(last.getString("suggestion").contains(n==5?"成片橙色区域":"未发现成片"));
                 if(n==6)assertEquals(1,last.getInt("newMulti"));
             }
             Exporter export=new Exporter(ctx.getContentResolver(),(a,b,c)->{});
@@ -246,22 +246,31 @@ public class SpaceFlowTest {
                     int[] ids={0,1,2};
                     GuidePainter guide=shader.guide;
                     int base=pixel(1008,1926);
-                    guide.begin(1000);guide.add(vertices,ids,0,0,0);
-                    guide.draw(clip,1260,2240,1140,false);
-                    int flash=pixel(1008,1926);
-                    assertTrue("new evidence should light up",Color.red(flash)>Color.red(base)+30);
-                    shader.camera(1260,2240);guide.draw(clip,1260,2240,1900,false);
-                    assertTrue("flash must fade",Math.abs(Color.red(pixel(1008,1926))-Color.red(base))<12);
-                    boolean found=false;
-                    for(int y=1789;y<=1795;y++)if(Color.blue(pixel(1030,y))>75)found=true;
-                    assertTrue("white line beyond the recorder rectangle",found);
-                    shader.camera(1260,2240);guide.draw(clip,1260,2240,1900,true);
-                    assertTrue("hide the white layer in gap mode",Math.abs(Color.red(pixel(1030,1793))-Color.red(base))<5);
-                    guide.begin(2000);guide.add(vertices,ids,0,0,1);
+                    guide.begin(1000);guide.add(vertices,ids,0,1);
+                    guide.draw(clip,1260,2240,1000,false);
+                    int faint=pixel(1030,1792);
+                    assertTrue("first sample immediately outlines the surface",Color.red(faint)>Color.red(base)+12);
+                    guide.begin(1100);guide.add(vertices,ids,0,0);
+                    int edge=-1;
+                    for(int tick:new int[]{0,35,110,215,250}){
+                        shader.camera(1260,2240);guide.draw(clip,1260,2240,1100+tick,false);
+                        assertEquals("no flashing fill",base,pixel(1008,1926));
+                        int currentEdge=pixel(1030,1792);
+                        if(edge!=-1)assertEquals("steady edge",edge,currentEdge);
+                        edge=currentEdge;
+                    }
+                    assertTrue("visible white outline",Color.blue(edge)>75&&Color.red(edge)>Color.red(faint)+15);
+                    shader.camera(1260,2240);guide.draw(clip,1260,2240,1600,false);
+                    assertEquals("hide timed-out surface",base,pixel(1030,1792));
+                    shader.camera(1260,2240);guide.draw(clip,1260,2240,1150,true);
+                    assertEquals("white layer hidden in gap mode",base,pixel(1030,1792));
+                    guide.begin(2000);guide.add(vertices,ids,0,2);
                     guide.draw(clip,1260,2240,2000,true);
-                    assertTrue("amber pending sample in gap mode",Color.red(pixel(1008,1926))>155);
+                    assertTrue("amber region visible",Color.red(pixel(1008,1926))>Color.red(base)+32);
+                    shader.camera(1260,2240);guide.draw(clip,1260,2240,2000,false);
+                    assertEquals("no amber in normal view",base,pixel(1008,1926));
                     assertEquals(0,android.opengl.GLES20.glGetError());
-                    Log.i("RoadLensCheck","guide flash, white settle, hidden outlines and amber gaps OK, YUV="+shader.cpu);
+                    Log.i("RoadLensCheck","immediate faint wire, stable edge x5, transparent center, stale expiry, gap toggle OK, YUV="+shader.cpu);
                     Log.i("RoadLensCheck","preview 1260x2240 + recorder 720x1280, 9 pixels and upper-right line OK, YUV="+shader.cpu);
                 }
                 SystemClock.sleep(48);

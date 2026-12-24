@@ -40,12 +40,10 @@ final class DepthSamples {
         return false;
     }
     boolean fresh;
-    RoomMesh.Scan depth(Frame f,Image photo,float[] local,long t)throws NotYetAvailableException{
+    RoomMesh.Scan depth(Frame f,Image photo,float[] displayPose,float[] projection,long t)throws NotYetAvailableException{
         f.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,ndc,Coordinates2d.TEXTURE_NORMALIZED,uv);
         f.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,ndc,Coordinates2d.IMAGE_PIXELS,cpu);
-        CameraIntrinsics in=f.getCamera().getImageIntrinsics();
-        float[] center=in.getPrincipalPoint(),focus=in.getFocalLength();
-        RoomMesh.Scan out=new RoomMesh.Scan(w,h,local,t);
+        RoomMesh.Scan out=new RoomMesh.Scan(w,h,displayPose,t);
         fresh=false;denseFresh=false;
         Image raw=null,conf=null;
         try(Image dep=f.acquireDepthImage16Bits()){
@@ -67,7 +65,7 @@ final class DepthSamples {
                 int mm=values.mm(x,y);if(mm<240||mm>7500)continue;
                 int l=yp.byteAt(u,v),cb=up.byteAt(u/2,v/2)-128,cr=vp.byteAt(u/2,v/2)-128;
                 int rgb=(channel(l+(359*cr>>8))<<16)|(channel(l-((88*cb+183*cr)>>8))<<8)|channel(l+(454*cb>>8));
-                out.sample(i,mm*.001f,(cpu[a]-center[0])/focus[0],(cpu[a+1]-center[1])/focus[1],rgb,
+                out.screenSample(i,mm*.001f,ndc[a],ndc[a+1],projection,rgb,
                     l>18&&l<240&&measured!=null&&support(measured,certainty,
                        (int)(uv[a]*raw.getWidth()),(int)(uv[a+1]*raw.getHeight()),raw.getWidth(),raw.getHeight(),mm));
             }
