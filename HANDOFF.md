@@ -2,11 +2,11 @@
 
 更新于 2026-12-24。仓库 [creeper-QAQ/1](https://github.com/creeper-QAQ/1)，默认分支 [main](https://github.com/creeper-QAQ/1/tree/main)。本文件按公开仓库的范围整理需求，省略原话、原始文件和现场数据。
 
-**从这里接续**　先读[第 8 节的开发分支与失败记录](#wip036)。`main` 保留已构建的 **0.3.5**。最新贴面引导代码已完整保存在 [work/plane-guide-036](https://github.com/creeper-QAQ/1/tree/work/plane-guide-036)，**0.3.6 是未完成的实验分支，尚无通过验证的 APK**。请从该分支检查现有修改，避免重做。录制、质量检测、方向评估、补拍、复评和导出沿用原实现。不要把旧版模型输出接回录制流程。
+**从这里接续**　当前试拍版是 **0.3.6**，代码在 [work/plane-guide-036](https://github.com/creeper-QAQ/1/tree/work/plane-guide-036)。默认分支 main 的应用仍为 **0.3.5**。先读[第 9 节的试拍版进展](#current036)，按开发分支最新提交接续。第 8 节记录的是已修复的历史失败。两版暂时并存，用于同设备对照。保留录制、质量检测、方向评估、补拍、复评和导出，不要把旧版模型输出接回录制流程。
 
 ## 1. 新 Work 先确认基线
 
-先在 GitHub 读取 [main 上的 HANDOFF.md](https://github.com/creeper-QAQ/1/blob/main/HANDOFF.md) 和 [最新提交](https://github.com/creeper-QAQ/1/commits/main/)。记下 main 当前 SHA，按该 SHA 读取源码、[构建配置](app/build.gradle)、[测试报告](docs/TEST_REPORT.md)和[已知问题](docs/KNOWN_ISSUES.md)。如主分支已有后续提交，先检查差异。交接文档提交本身及后来的说明性提交不等于新 APK。
+核查 0.3.5 对照版本时，先在 GitHub 读取 [main 上的 HANDOFF.md](https://github.com/creeper-QAQ/1/blob/main/HANDOFF.md) 和 [最新提交](https://github.com/creeper-QAQ/1/commits/main/)。记下 main 当前 SHA，按该 SHA 读取源码、[构建配置](app/build.gradle)、[测试报告](docs/TEST_REPORT.md)和[已知问题](docs/KNOWN_ISSUES.md)。如主分支已有后续提交，先检查差异。交接文档提交本身及后来的说明性提交不等于新 APK。
 
 全新目录可执行以下命令。已有工作区先看状态和差异，保留未提交的工作，禁止用旧压缩包覆盖新提交。
 
@@ -92,7 +92,7 @@ Java 入口均在 [app/src/main/java/cn/roadlens](app/src/main/java/cn/roadlens)
 
 ## 6. 接下来做什么，怎样验收
 
-以下是相对 0.3.5 的验收目标。实验分支已尝试第 1–3 项及部分测试，先根据第 8 节排查失败项，保留现有实现，逐步回归。避免只加密三角形、延长残影或重开彩色闪烁。
+以下是相对 0.3.5 的验收目标。第 1–4 项已有实现和受控回归，详见第 9 节。优先做第 5–6 项实机对照。避免只加密三角形、延长残影或重开彩色闪烁。
 
 1. **先固定测量方法。** 区分从进取景到首次跟踪、首次有效深度、首条淡线、首次白线的耗时。复用 `space.json` 的 trackingBreaks、depthMisses、trackedSamples 和 `depth.csv`。新增指标只记本地诊断，记录分析耗时和实际视频帧率。预览和暂停时不累计。
 2. **在预览阶段识别平面。** 尝试 ARCore 水平及垂直检测。把有效平面的有限多边形转换到当前锚点坐标，给墙、地面、桌面稳定的局部网格原点与轴向。覆盖边界扩大、平面中心变化、父子平面合并和跟踪中断要有测试。用当前可见性及深度约束显示，无可靠匹配时保留局部深度路径。整墙外推不得计入取景证据。
@@ -120,7 +120,7 @@ Windows 使用 `gradlew.bat`。第二条命令需要 Linux Mesa、cffi、NumPy�
 
 <a id="wip036"></a>
 
-## 8. 交接时的开发分支与失败记录
+## 8. 实验快照与失败记录（历史）
 
 **已找到并保存此前不确定能否恢复的未提交代码。** [ce17cf6](https://github.com/creeper-QAQ/1/commit/ce17cf683811e1439b2d4baa46263e4f8a345dac) 首次建立交接文档并更正模拟器诊断结果。[c187bd4](https://github.com/creeper-QAQ/1/commit/c187bd4765811b037685bd82e6c35ec94f6ffc09) 记录了当时尚未核实的工作区状态。随后已从这个基点分出 `work/plane-guide-036`，保存代码快照 [49a084a7339149adaeae8892cf7be0b211d9e8f0](https://github.com/creeper-QAQ/1/commit/49a084a7339149adaeae8892cf7be0b211d9e8f0)。[查看 16 个文件的改动](https://github.com/creeper-QAQ/1/compare/c187bd4765811b037685bd82e6c35ec94f6ffc09...49a084a7339149adaeae8892cf7be0b211d9e8f0)。本次只保存进度和交接，不合并或发布实验版。
 
@@ -137,7 +137,7 @@ git diff --stat origin/main...HEAD
 
 - [PlaneFeed.java](https://github.com/creeper-QAQ/1/blob/49a084a7339149adaeae8892cf7be0b211d9e8f0/app/src/main/java/cn/roadlens/PlaneFeed.java) 与 [SurfaceGrid.java](https://github.com/creeper-QAQ/1/blob/49a084a7339149adaeae8892cf7be0b211d9e8f0/app/src/main/java/cn/roadlens/SurfaceGrid.java) 读取已跟踪的有限平面，尝试在锚点下保留网格坐标，按深度和多边形筛选。RoomMesh、RoomOverview 增加仅供显示的坐标与遮挡判断。原始深度和观测质量分开保留。
 - [Frontier.java](https://github.com/creeper-QAQ/1/blob/49a084a7339149adaeae8892cf7be0b211d9e8f0/app/src/main/java/cn/roadlens/Frontier.java)、SweepGuide、GuidePainter 尝试给连续新增区安排一次彩边。SpaceActivity 尝试开启水平与垂直检测、预览浅蓝网、彩边开关、动态分析间隔和本地耗时诊断。另有界面版本、清单、构建和 CI 文件改动，实验包标识为 `cn.roadlens.space.plane`，版本码 9。
-- **验证未完成**　工作区曾以 OpenJDK 21 临时断言程序执行 [SurfaceGridTest.java](https://github.com/creeper-QAQ/1/blob/49a084a7339149adaeae8892cf7be0b211d9e8f0/app/src/test/java/cn/roadlens/SurfaceGridTest.java) 的 8 个方法，4 通过、4 失败。预览不记分、墙地分离及上限、孤立格不闪彩、模拟斜墙与纯旋转通过。这是独立 Java 检查，未运行完整 Gradle 或 Android 套件。旧的线条像素检查通过，未覆盖新彩边及真实平面渲染。第 4 节的发布测试数字仅属 0.3.5。
+- **快照 49a084a 当时的验证情况**　工作区曾以 OpenJDK 21 临时断言程序执行 [SurfaceGridTest.java](https://github.com/creeper-QAQ/1/blob/49a084a7339149adaeae8892cf7be0b211d9e8f0/app/src/test/java/cn/roadlens/SurfaceGridTest.java) 的 8 个方法，4 通过、4 失败。预览不记分、墙地分离及上限、孤立格不闪彩、模拟斜墙与纯旋转通过。这是独立 Java 检查，未运行完整 Gradle 或 Android 套件。旧的线条像素检查通过，未覆盖新彩边及真实平面渲染。第 4 节的发布测试数字仅属 0.3.5。
 
 | 失败方法 | 快照行号 | 当次断言的期望与实际 |
 | --- | ---: | --- |
@@ -146,4 +146,18 @@ git diff --stat origin/main...HEAD
 | silhouetteClippingHolesAndBookOcclusion | 82 | 3410 / 2936，同一行有两个断言，需分开定位 |
 | oneShotWaveAcrossNewNeighbourhoodAndNotNoise | 110 | 3410 / 2963 |
 
-**下一步**　先复现并区分几何面数、可见面数、实际标记数和启动彩边的面数。检查深度扰动引起的对角线变化、质心归属，以及空间去重与最小连通区域是否令测试预期和实现不一致。根因尚未证实。保留对不重复显色、遮挡、暂停不记分的断言，不要为通过测试硬填计数。再执行第 6 节验收。分支推送不会自动触发当前仅监听 main 推送的 Android 工作流，可在该分支手动运行 workflow_dispatch。通过构建、模拟器和实机对照前，不能承诺首帧速度、实际贴合或已经消除闪烁。
+上述四项已在第 9 节的提交中修正，保留此表供回溯。
+
+<a id="current036"></a>
+
+## 9. 0.3.6 试拍版已构建，待真机对照
+
+2026-12-24 从开发分支 `efe8134` 接续。Android 源码提交 [0999aa8f4d35ebe987e2f02a9a23e84c98b8f153](https://github.com/creeper-QAQ/1/commit/0999aa8f4d35ebe987e2f02a9a23e84c98b8f153)。后续文档和桌面像素测试未改变该 APK 的应用代码。工程与测试修改已提交到开发分支，无需从旧对话找回文件。未合并应用到 main。开发分支和 main 的 Android 路径推送均会触发构建，纯文档提交不触发。
+
+[试拍 APK](https://github.com/creeper-QAQ/1/actions/runs/51578330908/artifacts/17764843184) · [构建、签名与日志](https://github.com/creeper-QAQ/1/actions/runs/51578330908) · [试拍版测试报告](https://github.com/creeper-QAQ/1/blob/work/plane-guide-036/docs/TEST_REPORT.md) · [试拍版已知问题](https://github.com/creeper-QAQ/1/blob/work/plane-guide-036/docs/KNOWN_ISSUES.md) · [现场清单](https://github.com/creeper-QAQ/1/blob/work/plane-guide-036/docs/FIELD_TEST.md)
+
+- 包标识 `cn.roadlens.space.plane`，版本码 9，调试签名 v2。86,947,884 字节，SHA-256 为 `f8cf78f2a43efca1ca59eddd01bf30e61fdf8ac4ae86b278c1aa568b20e30de4`。请保留 0.3.5 和原资料。两个包数据分开。
+- 复现结果为 3410 个可见面中，有 447 格受噪声影响切换了对角线。每格两个质心落在同一旧边，漏记 447 面。遮挡用例恢复时的 2936 是彩边调度数，实际可见 3410。修正后同一固定视野第二帧确认 3410，未放宽原断言。旧版模型保存路径未改。
+- 平面网格仅在有限轮廓内匹配深度。预览浅蓝，录制首次有效采样淡线，重复取景白线。Frontier 给连续新增区安排一次沿线过渡。查漏与关闭彩边会抑制旧过渡。跟踪中断清除深度保持和未确认的首次记录，已确认区域需再次通过深度检查才能显示。新增「原片与记录 → 查看引导诊断 → 复制摘要」，仅复制计时、计数和成片帧率。导出字段见[说明](https://github.com/creeper-QAQ/1/blob/work/plane-guide-036/docs/EXPORT.md)。
+- 已核对 GitHub Actions 的 APK、校验值、测试 XML 和模拟器日志。59 项 JVM、10 项 API 30 x86_64 仪器测试通过。首次检查 AR 服务为 UNKNOWN_ERROR，安装官方 1.49 模拟器服务后单独复测 1 项通过，仅验证服务识别。两条渲染路径均通过贴面线和彩边读回，原片抽查帧 8、15 指定位置未见叠加。普通模拟相机帧率约 1.58 和 1.87 fps，有告警。导出读回 48 个文件。软件 GLES2 的 384 次位移检查未出现整条测试线消失，亮度仍有变化。
+- **下一步**　尚无物理手机证据。按第 8 节的分支命令先取最新代码。在相同墙角和照明下比较两版，观察静止、3 厘米侧移、书本遮挡、转开再回看、查漏切换和续拍。检查已有区域不重播彩边、无效帧不记分、原片无叠加。用诊断摘要分别记录打开取景到跟踪、深度、贴面数据就绪的耗时，以及本段开录到新增淡线、白线的耗时。不能把两组时间直接相减。应用内复制操作、ARM64 实际速度、长录温升、道路往返与补拍闭环仍待现场验证。优先根据现象和记录定位，避免仅凭模拟器结果宣称真机已消除闪烁。
