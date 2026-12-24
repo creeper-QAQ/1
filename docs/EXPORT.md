@@ -15,7 +15,17 @@
 | poses.csv | AR 跟踪有效时的稀疏位姿和相机内参。frame_ns 为 CPU 图像时间，elapsed_ns 为本机单调计时，take_ms 为相对片段时间 |
 | depth.csv | 当前可见范围的深度点数、原始深度支持点数、多角度点和引导统计。framed_visible、pending_visible 是当前采样网格中的已取景与待补三角形数。pending_groups 为待补连通区域数。guide_eligible 和 raw_eligible 分别代表引导和原始深度门槛 |
 
-白线、光球和小地图只用于实时取景。0.3.4 不再为新录制生成 overview.ply、room.ply 或配对的深度贴图。参考图来自原片。视频编解码和分析采样异步，submittedFrames 表示提交到编码器的帧数，yuvFrames 表示其中使用兼容模式的帧数，实际可读帧数以 session.json 为准。
+0.3.6 在 `space.json` 增加以下诊断。旧记录可能没有这些字段，耗时 −1 表示未测得。
+
+| 字段 | 计时或计数范围 |
+| --- | --- |
+| previewTrackingMs、previewDepthMs、previewPlaneMs | 从创建 AR 会话前至首次跟踪、有效采样深度、贴面网格数据就绪的毫秒数。同次会话的续拍沿用起点 |
+| firstOutlineMs、firstNewWhiteMs | 从本段开录至首次新增淡线、首次新增白线就绪的毫秒数。不计屏幕合成延迟 |
+| analysisAttempts、analysisMeanMs、analysisPeakMs | 本段分析尝试次数、平均及最大耗时，含相机图像读取，不含编码提交与最终绘制。成片帧率看 session.json 的 avgFps |
+| planeSampleFrames、peakPlaneSamples、planeReadErrors | 本段有平面匹配的分析帧数、单次最多匹配采样点数、读取平面遇到异常的次数 |
+| frontScheduled | 本段安排过彩边的三角面数。与实际显色次数、重建质量或覆盖面积无对应关系 |
+
+浅蓝线、彩边、白线、光球和小地图只用于实时取景。0.3.4 不再为新录制生成 overview.ply、room.ply 或配对的深度贴图。参考图来自原片。视频编解码和分析采样异步，submittedFrames 表示提交到编码器的帧数，yuvFrames 表示其中使用兼容模式的帧数，实际可读帧数以 session.json 为准。
 
 | 沿线设置 | 含义 |
 | --- | --- |
