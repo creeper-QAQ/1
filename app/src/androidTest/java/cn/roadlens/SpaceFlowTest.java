@@ -276,8 +276,8 @@ public class SpaceFlowTest {
         try{
             r.setDataSource(movie.getPath());Bitmap b=r.getFrameAtTime(0);
             // Read the encoded frames that had bright overlays on the display.
-            for(int n:new int[]{8,15}){
-                Bitmap sample=r.getFrameAtIndex(n);
+            for(int frameIndex:new int[]{8,15}){
+                Bitmap sample=r.getFrameAtIndex(frameIndex);
                 assertNotNull(sample);
                 int clean=sample.getPixel(576,179);
                 assertTrue("no burned-in guide",Color.green(clean)>95&&Color.red(clean)<75);
