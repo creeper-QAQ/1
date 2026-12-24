@@ -269,7 +269,26 @@ public class SpaceFlowTest {
                     assertTrue("amber region visible",Color.red(pixel(1008,1926))>Color.red(base)+32);
                     shader.camera(1260,2240);guide.draw(clip,1260,2240,2000,false);
                     assertEquals("no amber in normal view",base,pixel(1008,1926));
+                    // A metric grid line crosses the interior at x=1008.
+                    // Check both camera sources and keep the centre of a tile clear.
+                    float[] uv=new float[6];
+                    for(int k=0;k<3;k++){
+                        uv[2*k]=(vertices[3*k]-.60f)*630/48;
+                        uv[2*k+1]=.30f+(vertices[3*k+1]-.72f)*1120/48;
+                    }
+                    guide.begin(3000);guide.add(vertices,ids,0,4,uv,0);
+                    shader.camera(1260,2240);guide.draw(clip,1260,2240,3000,false);
+                    int line=pixel(1008,1926);
+                    assertTrue("metric line",Color.red(line)>Color.red(base)+32);
+                    shader.camera(1260,2240);guide.draw(clip,1260,2240,3075,false);
+                    assertNotEquals("brief colour on the line",line,pixel(1008,1926));
+                    assertEquals("no triangle fill",base,pixel(1022,1926));
+                    shader.camera(1260,2240);guide.draw(clip,1260,2240,3080,true);
+                    assertEquals(base,pixel(1008,1926));
+                    shader.camera(1260,2240);guide.draw(clip,1260,2240,3090,false);
+                    assertEquals("no pulse replay on return",line,pixel(1008,1926));
                     assertEquals(0,android.opengl.GLES20.glGetError());
+                    Log.i("RoadLensCheck","metric grid, single edge pulse, clear interior, gap return OK, YUV="+shader.cpu);
                     Log.i("RoadLensCheck","immediate faint wire, stable edge x5, transparent center, stale expiry, gap toggle OK, YUV="+shader.cpu);
                     Log.i("RoadLensCheck","preview 1260x2240 + recorder 720x1280, 9 pixels and upper-right line OK, YUV="+shader.cpu);
                 }

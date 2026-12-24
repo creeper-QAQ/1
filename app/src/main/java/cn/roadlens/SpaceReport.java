@@ -6,6 +6,32 @@ import java.util.*;
 import org.json.*;
 
 final class SpaceReport {
+    private static String delay(JSONObject data,String field){
+        long ms=data.optLong(field,-1);
+        return ms<0?"未测得":ms+" ms";
+    }
+    // Only show numeric counters. Keep paths, scan IDs, locations and images out
+    // of the text the user can copy from the recording list.
+    static String guideSummary(JSONObject session,JSONObject data){
+        double fps=session.optDouble("avgFps",-1);
+        double avg=data.optDouble("analysisMeanMs",-1),peak=data.optDouble("analysisPeakMs",-1);
+        String rate=session.optBoolean("readable")&&fps>0&&Double.isFinite(fps)?
+                String.format(Locale.CHINA,"%.1f fps",fps):"未测得";
+        String cost=avg>=0&&peak>=0&&Double.isFinite(avg)&&Double.isFinite(peak)?
+                String.format(Locale.CHINA,"平均 %.1f ms，最长 %.1f ms",avg,peak):"未测得";
+        return "从打开取景起算"+
+            "\n首次跟踪　"+delay(data,"previewTrackingMs")+
+            "\n首次深度　"+delay(data,"previewDepthMs")+
+            "\n首次贴面网格　"+delay(data,"previewPlaneMs")+
+            "\n\n从本段开录起算"+
+            "\n首次新增淡线　"+delay(data,"firstOutlineMs")+
+            "\n首次新增白线　"+delay(data,"firstNewWhiteMs")+
+            "\n\n本段成片　"+rate+
+            "\n分析耗时　"+cost+
+            "\n跟踪中断 "+data.optInt("trackingBreaks")+" 次，深度缺失 "+data.optInt("depthMisses")+" 次"+
+            "\n平面匹配 "+data.optInt("planeSampleFrames")+" 帧，读取异常 "+data.optInt("planeReadErrors")+" 次"+
+            "\n\n时间按引导数据就绪计算。续拍沿用已有白线，可能没有新增。";
+    }
     static File save(File road)throws Exception{
         JSONObject out=new JSONObject();JSONArray parts=new JSONArray();
         int readable=0,scans=0,best=0,sketchFaces=0,samples=0,clear=0;

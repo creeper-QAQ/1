@@ -15,6 +15,30 @@ public class SurfaceGridTest {
         RoomMesh.Scan s=p.view(t,x,z,yaw,.018f,holes);
         grid.bind(s);p.feed(s,record);
     }
+    @Test public void oppositeDepthNoiseKeepsBothOwnersBeforeAndAfterPlaneDetection(){
+        // Both centroids of a flipped split land on the old shared edge.
+        // Alternate the shorter diagonal, without moving the camera or adding raw support.
+        int[] first=null;
+        for(int t=0;t<5;t++){
+            if(t==2)assertTrue(grid.observe(wall,bounds));
+            RoomMesh.Scan s=p.view(t,0,0,0,0,false);
+            for(int i=0;i<N;i++){
+                int x=i%32,y=i/32;
+                float offset=((x+y+t)&1)==0?(x%2==0?.018f:-.018f):0;
+                s.sample(i,2.4f+offset,s.xyz[3*i]/2.4f,-s.xyz[3*i+1]/2.4f,0x998877,false);
+            }
+            grid.bind(s);p.feed(s,true);
+            RoomOverview h=p.guide.history;
+            assertEquals(F,h.faces);
+            if(t==0){first=Arrays.copyOf(h.owner,F);continue;}
+            for(int j=0;j<F;j+=2){
+                assertNotEquals(h.owner[j],h.owner[j+1]);
+                assertEquals(first[j],h.owner[j]);assertEquals(first[j+1],h.owner[j+1]);
+            }
+            assertEquals(F,p.guide.marked);assertEquals(0,p.guide.pending);
+            assertEquals(F,p.guide.frontier.launches);assertTrue(p.mesh.nodes.isEmpty());
+        }
+    }
     @Test public void previewPreservesMeasuredDepthAndCannotMark(){
         assertTrue(grid.observe(wall,bounds));
         RoomMesh.Scan s=p.view(0,0,0,0,.04f,false);
@@ -29,6 +53,24 @@ public class SurfaceGridTest {
         p.feed(s,false);update(1,.1f,0,0,false,false);
         assertEquals(0,p.guide.history.faces);assertEquals(0,p.guide.marked);
         assertEquals(0,p.guide.frontier.launches);assertTrue(p.mesh.nodes.isEmpty());
+    }
+    @Test public void trackingBreakDropsTransientDepthButKeepsConfirmedHistory(){
+        grid.observe(wall,bounds);
+        update(0,0,0,0,false,true);
+        p.guide.trackingLost();grid.refresh();
+        update(1,0,0,0,false,true);
+        assertEquals(0,p.guide.marked);
+        update(2,0,0,0,false,true);
+        assertEquals(F,p.guide.marked);assertEquals(F,p.guide.frontier.launches);
+        p.guide.trackingLost();
+        RoomMesh.Scan missing=p.view(3,0,0,0,0,false);
+        missing.depth[0]=0;p.feed(missing,false);
+        RoomOverview history=p.guide.history;
+        for(int i=0;i<history.visible;i++)assertNotEquals(0,history.live[i]);
+        grid.observe(wall,bounds);
+        update(4,0,0,0,false,false);update(5,0,0,0,false,true);
+        assertEquals(F,history.visible);assertEquals(F,p.guide.marked);
+        assertEquals(F,p.guide.frontier.launches);assertEquals(0,p.guide.groups);
     }
     @Test public void planeRecenteringAndParentMergeRetainAnchor(){
         assertTrue(grid.observe(wall,bounds));

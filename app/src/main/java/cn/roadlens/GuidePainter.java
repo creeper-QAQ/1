@@ -9,8 +9,8 @@ final class GuidePainter {
     static final int STRIDE=8;
     final FloatBuffer vertices=SpaceGl.buf((RoomOverview.MAX_LIVE+56*56*4)*3*STRIDE);
     int program,clip,opacity,focus,pixels,count,elapsed,colour,planeFaces;
-    long staged;
-    boolean colourEnabled=true,hasFaint;
+    long staged,mutedThrough;
+    boolean colourEnabled=true,hasNewOutline;
     String vs="attribute vec3 position; attribute vec3 tri; attribute float mode,age; uniform mat4 clip;"+
             "varying mediump vec3 b; varying mediump float kind,clockAt,tone;"+
             "void main(){b=tri;kind=mode;clockAt=age;"+
@@ -36,17 +36,17 @@ final class GuidePainter {
             "if(plane)strength*=1.-smoothstep(.080,.24,max(fw.x,max(fw.y,fw.z)));"+
             "float t=clockAt+elapsed;"+
             "float front=colour*smoothstep(0.,.068,t)*(1.-smoothstep(.080,.31,t));"+
-            "if(rim<.002&&front<.002)discard;"+
+            "float band=front*(1.-smoothstep(1.,3.6,d));"+
+            "if(rim<.002&&band<.002)discard;"+
             "vec3 ink=kind>5.5?vec3(.38,.91,1.):vec3(.95,1.,1.);"+
             "vec3 wire=mix(vec3(.055,.15,.17),ink,smoothstep(.04,.47,line));"+
             "float white=strength*(line*.415+rim*.105);"+
-            "float inset=smoothstep(.032,.115,min(edges.x,min(edges.y,edges.z)));"+
             "float hue=.5+.5*sin(3.9*tone);"+
             "vec3 tint=mix(vec3(.19,.99,.86),vec3(.79,.62,1.),smoothstep(0.,.64,hue));"+
             "tint=mix(tint,vec3(1.,.87,.49),smoothstep(.64,1.,hue));"+
-            "float fill=front*(.075+.385*inset)*strength;"+
-            "float a=white+fill*(1.-white);"+
-            "gl_FragColor=vec4(mix(wire,tint,fill*(1.-white)/max(a,.001)),opacity*a);}";
+            "float accent=.52*band*strength;"+
+            "float a=white+accent*(1.-white);"+
+            "gl_FragColor=vec4(mix(wire,tint,accent/max(a,.001)),opacity*a);}";
     }
     void init(){
         String ex=glGetString(GL_EXTENSIONS);
@@ -60,7 +60,7 @@ final class GuidePainter {
         elapsed=glGetUniformLocation(program,"elapsed");colour=glGetUniformLocation(program,"colour");
         focus=glGetUniformLocation(program,"focus");pixels=glGetUniformLocation(program,"pixels");count=0;
     }
-    void begin(long ms){vertices.clear();staged=ms;count=planeFaces=0;hasFaint=false;}
+    void begin(long ms){vertices.clear();staged=ms;count=planeFaces=0;hasNewOutline=false;}
     void add(float[] xyz,int[] ids,int face,int mode){add(xyz,ids,face,mode,null,1);}
     void add(float[] xyz,int[] ids,int face,int mode,float[] uv,float age){
         // Use small local coordinates to preserve subpixel precision on GLES2.
@@ -82,10 +82,10 @@ final class GuidePainter {
         RoomOverview h=g.history;
         boolean confirmed=g.born[id]!=0;
         if(!confirmed&&(g.first[id]==0||ms-g.first[id]>=430||!h.measured(id)))return;
-        if(!confirmed)hasFaint=true;
+        if(!confirmed&&g.first[id]==ms)hasNewOutline=true;
         boolean plane=h.planar(id);
         add(h.xyz,h.indices,id,(plane?4:0)+(confirmed?0:1),plane?h.uv:null,
-                confirmed?g.frontier.age(id,ms):1);
+                g.born[id]>mutedThrough?g.frontier.age(id,ms):1);
     }
     void preview(RoomMesh.Scan s,RoomMesh.Overlay o){
         begin(s.time);
@@ -109,6 +109,8 @@ final class GuidePainter {
     }
     void draw(float[] mvp,int width,int height,long ms,boolean gapsOnly){
         glViewport(0,0,width,height);
+        // Do not resume an old pulse when returning from a muted or gap view.
+        if(!colourEnabled||gapsOnly)mutedThrough=ms;
         if(count==0)return;
         float alpha=Math.min(1f,(470f-(ms-staged))/210f);
         if(alpha<=0)return;
@@ -116,7 +118,7 @@ final class GuidePainter {
         glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glUseProgram(program);
         glUniformMatrix4fv(clip,1,false,mvp,0);
         glUniform1f(elapsed,Math.max(0,ms-staged)*.001f);
-        glUniform1f(colour,colourEnabled?1:0);
+        glUniform1f(colour,colourEnabled&&staged>mutedThrough?1:0);
         glUniform1f(opacity,alpha);glUniform1f(focus,gapsOnly?1:0);
         glUniform1f(pixels,Math.max(.75f,Math.min(1.8f,Math.min(width,height)/1050f)));
         SpaceGl.attr(program,"position",vertices,3,STRIDE,0);

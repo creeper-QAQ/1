@@ -8,6 +8,19 @@ import static org.junit.Assert.*;
 
 public class ArchiveTest {
     @Rule public TemporaryFolder tmp=new TemporaryFolder();
+    @Test public void diagnosticsSeparateClipAndPreviewAndExcludeIdentifiers()throws Exception{
+        JSONObject session=new JSONObject().put("name","private title").put("readable",true).put("avgFps",28.729);
+        JSONObject data=new JSONObject().put("scanId","private id").put("previewTrackingMs",0)
+            .put("previewDepthMs",825).put("previewPlaneMs",-1).put("firstOutlineMs",67)
+            .put("firstNewWhiteMs",186).put("analysisMeanMs",6.14).put("analysisPeakMs",14.61)
+            .put("trackingBreaks",3).put("depthMisses",7).put("planeSampleFrames",0);
+        String text=SpaceReport.guideSummary(session,data);
+        assertTrue(text.contains("28.7 fps"));assertTrue(text.contains("825 ms"));assertTrue(text.contains("186 ms"));
+        assertTrue(text.contains("6.1 ms"));assertTrue(text.contains("14.6 ms"));
+        assertTrue(text.contains("未测得"));assertFalse(text.contains("-1 ms"));assertFalse(text.contains("private"));
+        String broken=SpaceReport.guideSummary(session.put("readable",false),new JSONObject());
+        assertFalse(broken.contains("fps"));assertFalse(broken.contains("NaN"));
+    }
     // Explicit unit-test fixture: no phone data, no encoded file, no decoder under test here.
     File add(File road,String id,int dir,boolean readable)throws Exception{
         File take=Archive.dir(new File(road,"sessions"),id);

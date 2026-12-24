@@ -15,6 +15,13 @@ final class SweepGuide {
     float[] target;
     private float best;
     private int selected;
+    void trackingLost(){
+        // Keep confirmed marks and their anchor. A held depth or an unconfirmed
+        // sample from before a tracking break cannot complete a new observation.
+        Arrays.fill(history.lastMatch,0,history.vertices,0L);
+        Arrays.fill(first,0,history.faces,0L);
+        target=null;
+    }
     static boolean usable(Vision.Result v,double turn){
         return v.mean>=32&&v.mean<=222&&v.dark<.48&&v.light<.56&&!(turn>38)
             &&!(v.contrast>=Vision.MIN_TEXTURE&&v.edge<v.edgeThreshold*.72);

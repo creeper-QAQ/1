@@ -650,8 +650,20 @@ public final class MainActivity extends ComponentActivity {
                 u.info(p,info.optString("status")+"  ·  "+Archive.bytes(new File(take,"video.mp4").length()));
                 if(info.optBoolean("readable"))u.info(p,info.optInt("width")+" × "+info.optInt("height")+"　"+
                     String.format(Locale.CHINA,"%.1f fps　%d 帧",info.optDouble("avgFps"),info.optLong("frames")));
-                File diag=new File(take,"diagnostics.json");
-                if(diag.exists()){
+                File space=new File(take,"space.json"),diag=new File(take,"diagnostics.json");
+                JSONObject data=null;
+                if(space.isFile())try{data=Archive.obj(space);}catch(Exception e){u.info(p,"引导诊断文件无法读取");}
+                if(data!=null&&data.has("previewTrackingMs")){
+                    String text=SpaceReport.guideSummary(info,data);
+                    u.add(p,u.light("查看引导诊断",()->{
+                        new AlertDialog.Builder(this).setTitle("引导诊断").setMessage(text)
+                            .setPositiveButton("关闭",null).setNeutralButton("复制摘要",(d,k)->{
+                                ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                                clipboard.setPrimaryClip(ClipData.newPlainText("沿途 · 引导诊断",text));
+                                if(android.os.Build.VERSION.SDK_INT<33)u.say("已复制摘要");
+                            }).show();
+                    }),6);
+                }else if(diag.exists()){
                     JSONObject j=Archive.obj(diag);
                     u.info(p,"分析 "+j.optInt("samples")+" 次　相机回调 "+j.optInt("cameraResults")+" 次"+
                         "\n最长分析耗时 "+j.optInt("maxAnalysisMs")+" ms · 时钟对齐未验证");

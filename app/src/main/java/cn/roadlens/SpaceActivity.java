@@ -193,6 +193,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
     boolean startSession()throws Exception{
         if(startup.inspect||checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
             throw new SecurityException("Camera permission missing");
+        previewOrigin=Take.now();
         Session candidate=new Session(this);
         try{
             startup.stage="深度能力检查";
@@ -206,7 +207,6 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             candidate.resume();
             if(telemetry==null){telemetry=new Telemetry(this);telemetry.open(false);}
             build();
-            previewOrigin=Take.now();
             session=candidate;
             startRenderer();
             return true;
@@ -247,7 +247,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                 firstOutline=firstWhite=-1;totalAnalysis=peakAnalysis=0;
                 sampleCount=planeSamples=planePeak=0;
                 burstsAtStart=guide.frontier.launches;failuresAtStart=planes.failures;
-                geometryAt=0;painter.guide.count=0;
+                geometryAt=0;painter.guide.count=0;painter.guide.mutedThrough=a.started/1000000L;
                 finalGaps=-1;lastValidView=0;betweenClips=false;
                 depthMisses=trackedSamples=trackingBreaks=0;shownHint="";
                 checksLeft=6;blackChecks=0;lastCheck=0;cpuFrames=0;
@@ -409,7 +409,7 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
                                 if(send){
                                     long ms=(Take.now()-take.started)/1000000L;
                                     if(planeHits>0){planeSamples++;planePeak=Math.max(planePeak,planeHits);}
-                                    if(firstOutline<0&&guide.marked==markedAtStart&&addToMap&&painter.guide.hasFaint)
+                                    if(firstOutline<0&&addToMap&&painter.guide.hasNewOutline)
                                         firstOutline=ms;
                                     if(firstWhite<0&&guide.marked>markedAtStart)firstWhite=ms;
                                 }
@@ -441,7 +441,10 @@ public final class SpaceActivity extends ComponentActivity implements GLSurfaceV
             if(send){take.cameraCount++;if(painter.cpu)cpuFrames++;}
             if(!tracked){
                 geometryAt=0;lastValidView=0;lock.clear();planes.invalidate();
-                if(lastTracked&&take!=null)trackingBreaks++;
+                if(lastTracked){
+                    guide.trackingLost();painter.guide.mutedThrough=now/1000000L;
+                    if(take!=null)trackingBreaks++;
+                }
             }
             lastTracked=tracked;
             boolean live=tracked&&geometryAt>0&&now-geometryAt<470000000L;
