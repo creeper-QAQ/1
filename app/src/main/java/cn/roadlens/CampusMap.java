@@ -17,6 +17,20 @@ final class CampusMap extends View {
     double bearing=Double.NaN,scale=1,cx,cy,zoom=1,offX,offY;
     float prevX,prevY; boolean moved,overview;
     int next;
+    final java.util.Set<String> visible=new java.util.LinkedHashSet<>();
+    float fov=60;
+    void viewCone(Sample s,int rotation,int width,int height,double focal){
+        visible.clear();fov=60;
+        if(position==null||data==null||!s.headed()||focal<=0||width<=0||height<=0)return;
+        double[] basis=WorldLens.basis(s.device,rotation,s.declination);
+        if(basis==null)return;
+        fov=(float)toDegrees(2*atan(.5*width/focal));
+        for(int i=-2;i<=2;i++)for(int j=-1;j<=1;j++){
+            double[] ray=Parallax.ray(width*(.5+i*.21),height*(.5+j*.32),width,height,focal,basis);
+            Campus.Wall w=data.map.ray(position.x,position.y,Route.angle(ray[0],ray[1]),toDegrees(asin(max(-1,min(1,ray[2])))),null);
+            if(w!=null)visible.add(w.id);
+        }
+    }
     Runnable change;
     java.util.function.IntConsumer select;
     int selectedStart=-1,selectedEnd=-1;
@@ -40,7 +54,8 @@ final class CampusMap extends View {
     }
     String guidance(){
         if(data==null)return "";
-        if(hit!=null&&hit.center!=null)return hit.label();
+        if(hit!=null&&hit.center!=null)return hit.label()+(visible.size()>1?" 等 "+visible.size()+" 面":"");
+        if(!visible.isEmpty())return "画面候选 "+visible.size()+" 面";
         if(position!=null&&next<data.plan.route.size()){
             Campus.V v=data.plan.via.get(next+1),a=data.plan.via.get(next);
             if(data.plan.route.get(next).dist(position)>12)return "请核对起点与所在道路";
@@ -69,8 +84,12 @@ final class CampusMap extends View {
         scale=min((w-margin)/max(10,m.maxX-m.minX),(h-margin)/max(10,m.maxY-m.minY))*zoom;
         cx=(m.minX+m.maxX)/2+offX;cy=(m.minY+m.maxY)/2+offY;
         if(mini&&position!=null&&!overview){scale=max(scale,w/110);cx=position.x;cy=position.y;}
+        for(Campus.Area a:m.areas){
+            path.reset();for(Campus.V v:a.ring)if(v==a.ring.get(0))path.moveTo(x(v),y(v));else path.lineTo(x(v),y(v));
+            path.close();p.setColor(0xff355f56);c.drawPath(path,p);
+        }
         for(Campus.Wall t:m.walls){
-            boolean active=hit!=null&&hit.center==t||t.id.equals(data.target);
+            boolean active=hit!=null&&hit.center==t||visible.contains(t.id)||t.id.equals(data.target);
             line(c,t.a,t.b,active?0xffffda67:data.confirmed.contains(t.id)?0xff64e6af:0xff8faaa7,active?4:mini?1:2);
             if(!mini&&t.id.endsWith("/F1"))label(c,t.name,(x(t.a)+x(t.b))*.5f,(y(t.a)+y(t.b))*.5f-6*d,0xffd9eded,11);
         }
@@ -104,7 +123,7 @@ final class CampusMap extends View {
             float x=x(position),y=y(position);
             if(Double.isFinite(bearing)){
                 p.setColor(0x6745bbff);float r=d*(mini?20:36);
-                c.drawArc(x-r,y-r,x+r,y+r,(float)bearing-120,60,true,p);
+                c.drawArc(x-r,y-r,x+r,y+r,(float)bearing-90-fov*.5f,fov,true,p);
             }
             dot(c,position,6,Color.WHITE);dot(c,position,4,0xff008fef);
         }

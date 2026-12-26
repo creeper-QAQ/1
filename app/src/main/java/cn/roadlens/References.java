@@ -59,6 +59,7 @@ final class References {
         ArrayList<Pick> pool=new ArrayList<>();ArrayList<Long> marks=new ArrayList<>();
         File notes=new File(t,"marks.csv");
         if(notes.isFile())for(String line:Files.readAllLines(notes.toPath()))try{marks.add(Long.parseLong(line.split(",")[1]));}catch(RuntimeException ignored){}
+        Map<Long,String[]> optics=WorldLens.load(t);
         int total=0;
         try(BufferedReader r=Files.newBufferedReader(new File(t,"quality_samples.csv").toPath())){
             r.readLine();String row;
@@ -86,7 +87,8 @@ final class References {
             mm.setDataSource(new File(t,"video.mp4").getPath());
             String str=mm.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
             long duration=str==null?Long.MAX_VALUE:Long.parseLong(str);
-            while(!options.isEmpty()&&frames.length()<10&&tried<23){
+            int limit=m.anchored?(int)min(72,max(10,duration/3500)):10;
+            while(!options.isEmpty()&&frames.length()<limit&&tried<limit*2+3){
                 Pick pick=null;double best=-Double.MAX_VALUE;
                 for(Pick p:options){
                     double score=p.score+(!p.key().isEmpty()&&!taken.contains(p.key())?65:0);
@@ -121,6 +123,7 @@ final class References {
                         .put("manualMark",pick.mark).put("fingerprint",Long.toHexString(hash));
                     if(s.located())j.put("lon",s.fix.lon).put("lat",s.fix.lat).put("accuracy",s.fix.accuracy);
                     if(s.headed())j.put("az",s.az).put("pitch",s.pitch).put("headingError",s.headingError);
+                    WorldLens.attach(j,s,optics.get(s.ns));
                     frames.put(j);used.add(pick);taken.add(pick.key());hashes.add(hash);
                 }finally{b.recycle();}
             }

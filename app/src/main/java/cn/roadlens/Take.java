@@ -50,6 +50,7 @@ final class Take {
             if(intr!=null)cam.put("factoryIntrinsic_uncorrected",new JSONArray(intr));
             Archive.save(new File(dir,"camera.json"),cam);
             log("quality_samples",Sample.HEADER);
+            log("optics",WorldLens.HEADER);
             log("surface",SceneTracker.HEADER);
             log("revisit","elapsed_ns,source_anchor,matched_orb_points");
             log("gps","elapsed_ns,utc_ms,lat_deg,lon_deg,accuracy_m,speed_mps,provider,altitude_m,bearing_deg");

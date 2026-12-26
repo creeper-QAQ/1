@@ -78,10 +78,10 @@ final class Telemetry implements SensorEventListener,LocationListener {
         boolean abs=type==Sensor.TYPE_ROTATION_VECTOR;
         if(!abs||!hasGame){rotation=m;rotationNs=e.timestamp;}
         double err=abs&&v.length>=5&&v[4]>=0?toDegrees(v[4]):Double.NaN;
-        if(abs){
+        if(abs){synchronized(this){
             northMatrix=m;heading=az;pitch=tilt;
             accuracy=e.accuracy>=SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM?err:Double.NaN;
-            absoluteNs=e.timestamp;
+            absoluteNs=e.timestamp;}
         }else{game=az;gameNs=e.timestamp;}
         if(a!=null){
             float[] q=new float[4];SensorManager.getQuaternionFromVector(q,v);
@@ -99,9 +99,10 @@ final class Telemetry implements SensorEventListener,LocationListener {
         Route.Fix f=fix;
         if(f!=null&&ns>=f.ns&&ns-f.ns<=2.5e9)s.fix=f;
         if(Math.abs(ns-gyroNs)<400000000L)s.turn=gyro;
-        if(Math.abs(ns-absoluteNs)<450000000L){
+        synchronized(this){if(Math.abs(ns-absoluteNs)<450000000L){
+            s.device=northMatrix;s.attitudeNs=absoluteNs;s.declination=declination;
             s.az=s.located()?Route.wrap(heading+declination):Double.NaN;
-            s.pitch=pitch;s.headingError=accuracy;
+            s.pitch=pitch;s.headingError=accuracy;}
         }
         if(Math.abs(ns-gameNs)<450000000L&&Double.isFinite(zero))s.relative=Route.wrap(game-zero);
         return s;

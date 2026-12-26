@@ -37,9 +37,29 @@ final class SurveyMap {
         File f=new File(road,"itinerary.json");
         if(f.exists())Archive.write(f,"{}");
     }
+    static File heights(File road){return new File(base(road).getParentFile(),"heights.json");}
+    static Campus model(File road)throws Exception{
+        if(!base(road).exists())return new Campus();
+        Campus m=Campus.parse(Archive.obj(base(road)));
+        if(heights(road).isFile()){
+            JSONObject cfg=Archive.obj(heights(road));
+            for(Campus.Wall w:m.walls){
+                double h=Campus.number(cfg,w.building,0,1,500);
+                if(h>0){w.height=h;w.assumed=false;w.edited=true;}
+            }
+        }
+        return m;
+    }
+    static void correct(File road,String id,double metres)throws Exception{
+        File path=heights(road);JSONObject cfg=path.isFile()?Archive.obj(path):new JSONObject();
+        if(metres==0)cfg.remove(id);
+        else if(metres>=1&&metres<=500)cfg.put(id,metres);
+        else throw new IOException("请输入 1–500 米或用 0 还原");
+        Archive.save(path,cfg);
+    }
     static SurveyMap open(File road,Coverage c)throws Exception{
         boolean imported=base(road).exists();
-        Campus m=imported?Campus.parse(Archive.obj(base(road))):new Campus();
+        Campus m=model(road);
         if(m.roads.isEmpty()&&c.route!=null){
             Route r=c.route;
             JSONArray line=new JSONArray();
@@ -64,7 +84,8 @@ final class SurveyMap {
                     JSONArray j=Archive.obj(idx).optJSONArray("frames");
                     for(int i=0;j!=null&&i<j.length();i++){
                         JSONObject item=j.getJSONObject(i);
-                        if(item.optString("state").equals("confirmed"))data.confirmed.add(item.optString("face"));
+                        if(item.optString("state").equals("confirmed")&&m.byId.containsKey(item.optString("face"))
+                            &&new File(idx.getParentFile(),item.optString("file")).isFile())data.confirmed.add(item.optString("face"));
                     }
                 }
                 if(!samples.isFile()||!m.anchored)continue;
@@ -121,13 +142,14 @@ final class SurveyMap {
     void compute(){
         for(Campus.Edge e:map.roads)e.missing=tasks.containsKey(e);
         unmatched=0;
+        Set<Campus.Edge> only=fill&&!target.isEmpty()?new HashSet<>():null;
         if(fill)for(Campus.Wall w:map.walls){
-            if(confirmed.contains(w.id)||!target.isEmpty()&&!target.equals(w.id))continue;
+            if(confirmed.contains(w.id)&&only==null||!target.isEmpty()&&!target.equals(w.id))continue;
             if(target.isEmpty()&&map.walls.size()*(long)map.roads.size()>150000){unmatched++;continue;}
             Campus.Edge e=vantage(w);
-            if(e!=null)e.missing=true;else unmatched++;
+            if(e!=null){e.missing=true;if(only!=null)only.add(e);}else unmatched++;
         }
-        plan=map.plan(start,fill);
+        plan=map.plan(start,fill,only);
     }
     void save()throws Exception{
         JSONArray stops=new JSONArray();

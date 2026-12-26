@@ -1,0 +1,119 @@
+package cn.roadlens;
+
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.util.*;
+import org.json.*;
+import static cn.roadlens.Ui.*;
+
+final class WorldStudio {
+    final MainActivity a;
+    final Ui u;
+    WorldStudio(MainActivity owner){a=owner;u=a.u;}
+    void create(){
+        LinearLayout box=a.form();
+        EditText title=u.field(box,"场地名称","街区 "+Archive.date(System.currentTimeMillis()));
+        u.info(box,"支持卫星俯视图和 WGS84 GeoJSON，原图只保存在应用内。");
+        a.dialog("新建实景项目",box,"开始建图",()->{
+            String name=a.input(title);
+            File project=Archive.create(a.root,"project",name);
+            a.road=Archive.create(new File(project,"roads"),"road",name);
+            Archive.save(new File(a.road,"road.json"),Archive.road(a.road).put("world",true));
+            a.load("road");
+        });
+    }
+    void page(){
+        a.beginPage("road","实景建档    /    "+(a.survey.imported?"场景总览":"建立底图"),a.settings.optString("name"));
+        LinearLayout root=a.body;
+        if(!a.survey.imported){
+            LinearLayout p=u.card(root);
+            boolean saved=new File(SurveyMap.base(a.road).getParentFile(),"satellite.png").exists();
+            u.title(p,"从卫星图建立街区");
+            u.info(p,"选择俯视图，标定两个地标。点选屋顶、描出步道和场地，即可生成带坐标的三维粗模。");
+            u.add(p,u.primary(saved?"继续上次的制图草稿":"选择卫星图",()->a.startActivityForResult(new Intent(a,AtlasActivity.class)
+                .putExtra("road",a.road.getAbsolutePath()),MainActivity.ATLAS)),12);
+            LinearLayout g=u.card(root);u.title(g,"已有地图数据");
+            u.info(g,"使用 WGS84 GeoJSON，建筑须有唯一编号。步行线在路口共用顶点，场地多边形加 surface=ground。文件上限 4 MB。");
+            u.add(g,u.light("导入 GeoJSON",()->a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),MainActivity.MAP)),10);
+            u.info(root,"为了让照片编号始终对应同一面墙，每个项目绑定一张底图。不同区域可以分开建档。");return;
+        }
+        WorldIndex idx=a.world;
+        SurveyMap s=a.survey;Campus m=s.map;
+        if(!a.note.isEmpty()){u.info(root,a.note);a.note="";}
+        u.info(root,"立面　"+idx.unknown+" 待拍　 /　"+idx.waiting+" 有候选　 /　"+idx.confirmed+" 已确认");
+        WorldView panel=new WorldView(a,s,idx);
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,u.dp(269));size.topMargin=u.dp(10);root.addView(panel,size);
+        a.row(root,u.light("向左转",()->{panel.angle-=Math.PI/6;panel.invalidate();}),u.light("全景",panel::reset),
+            u.light("向右转",()->{panel.angle+=Math.PI/6;panel.invalidate();}));
+        u.info(root,"灰色待拍，橙色有候选，绿色有确认图。蓝点为轨迹，黄线为计划。双指缩放，点墙查图。");
+        a.row(root,u.primary("开始实拍",()->a.capture(null,null)),u.light("规划路线",a::mapPage));
+        a.row(root,u.light("实拍图库  "+a.refs.size(),()->gallery("")),u.primary("导出 AI 包",this::export));
+        LinearLayout box=u.card(root);
+        u.title(box,"按对象查漏");
+        ArrayList<String> ids=new ArrayList<>(),labels=new ArrayList<>();
+        for(WorldIndex.Target t:idx.objects.values()){
+            if(t.kind.equals("ground")&&t.candidates.isEmpty())continue;
+            ids.add(t.id);labels.add(t.name+"  ·  "+t.id);
+        }
+        if(!ids.isEmpty()){
+            Spinner objects=a.picker(box,"选立面、场地或路段",labels.toArray(new String[0]),ids.indexOf(a.selection));
+            TextView desc=u.info(box,"");
+            Button height=u.light("修正楼高",()->adjust(m.byId.get(a.selection)));
+            Button route=u.light("去补这面",()->{
+                s.target=a.selection;s.fill=true;a.async("沿步道找观察点",()->{s.compute();s.save();},a::mapPage);
+            });
+            a.row(box,u.primary("查看照片",()->gallery(a.selection)),route,height);
+            panel.choose=id->{objects.setSelection(ids.indexOf(id));panel.selected=id;panel.invalidate();};
+            objects.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+                @Override public void onNothingSelected(AdapterView<?> p){}
+                @Override public void onItemSelected(AdapterView<?> p,View v,int n,long id){
+                    a.selection=ids.get(n);panel.selected=a.selection;panel.invalidate();
+                    WorldIndex.Target obj=idx.objects.get(a.selection);Campus.Wall wall=m.byId.get(a.selection);
+                    height.setVisibility(wall==null?View.GONE:View.VISIBLE);route.setVisibility(wall==null||m.roads.isEmpty()?View.GONE:View.VISIBLE);
+                    desc.setText(obj.candidates.size()+" 张候选　"+obj.accepted.size()+" 张已确认"+(wall==null?"":
+                        "\n楼高 "+String.format(Locale.CHINA,"%.1f",wall.height)+" 米"+(wall.edited?" · 人工输入":wall.assumed?" · 估计":" · 底图")+
+                        "　预测取景 "+Integer.bitCount(obj.mask)+" / 12 格"));
+                }
+            });
+        }
+        u.info(box,"墙面均分为 4 列 3 行。格数来自取景范围估算，树木、遮挡与定位漂移都可能影响结果。");
+        LinearLayout files=u.card(root);u.title(files,"采集记录");
+        u.info(files,"可用原片 "+a.review.activeTakes+" 段　入包 "+idx.included.size()+" 张\n有定位 "+idx.located+" 张　有完整视场 "+idx.projected+" 张");
+        if(m.roads.isEmpty())u.info(files,"地图未含步道，可在录得有效轨迹后查看首遍路线。");
+        else u.info(files,s.plan.summary());
+        a.row(files,u.light("录像与回看",a::takes),u.light("导出原始数据",a::exportPage));
+        a.row(files,u.light("采集设置",()->a.editRoad(null,a.road)),u.light("方向覆盖",a::matrix));
+    }
+    void gallery(String id){a.refFilter=id;a.refPage=0;a.gallery();}
+    void adjust(Campus.Wall w){
+        if(w==null)return;LinearLayout form=a.form();
+        EditText h=u.field(form,"整栋高度（米），填 0 还原底图",String.format(Locale.ROOT,"%.2f",w.height));
+        u.info(form,"请按现场资料校正。保存后将重新推算取景范围，已人工确认的归属保留。");
+        a.dialog(w.name,form,"重新计算",()->{
+            double value=Double.parseDouble(a.input(h));
+            a.async("更新粗模和候选图",()->{SurveyMap.correct(a.road,w.building,value);a.readRoad();},a::roadPage);
+        });
+    }
+    void export(){
+        a.confirm("导出实景资料包","包含粗模 OBJ、照片、GPS 轨迹、相机方向和待核验清单。已排除的照片、卫星原图和原始视频不打包。分享前请核对隐私。",()->
+            a.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"RoadLens-"+a.road.getName()+".zip"),MainActivity.PACK));
+    }
+    void save(Uri dest){
+        String[] result={""};
+        a.async("整理照片、粗模与坐标",()->{
+            a.readRoad();
+            File tmp=File.createTempFile("world",".zip",a.getCacheDir());
+            try{
+                WorldPack.write(tmp,a.survey,a.world);
+                Exporter out=a.exporter();out.bytes=tmp.length();
+                result[0]=a.world.included.size()+" 张照片　"+Archive.bytes(tmp.length())+"\n回读校验通过\nSHA-256\n"+out.copy(tmp,dest);
+            }finally{tmp.delete();}
+        },()->new AlertDialog.Builder(a).setTitle("实景包已保存").setMessage(result[0]).setPositiveButton("完成",null).show());
+    }
+}

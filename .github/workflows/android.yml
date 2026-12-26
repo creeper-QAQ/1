@@ -2,7 +2,7 @@ name: RoadLens Android
 on:
   workflow_dispatch:
   push:
-    branches: [main, work/plane-guide-036]
+    branches: [main, work/world-040]
     paths: ['app/**', 'gradle/**', '*.gradle', 'gradle.properties', 'ci/**', '.github/workflows/android.yml']
 permissions:
   contents: read
@@ -33,13 +33,13 @@ jobs:
           if-no-files-found: error
       - name: Direct Android download
         uses: actions/upload-artifact@v7
-        if: hashFiles('dist/RoadLens-0.3.6.apk') != ''
+        if: hashFiles('dist/RoadLens-0.4.0.apk') != ''
         with:
-          path: dist/RoadLens-0.3.6.apk
+          path: dist/RoadLens-0.4.0.apk
           archive: false
           if-no-files-found: error
       - name: Exercise camera and storage on API 30
-        if: hashFiles('dist/RoadLens-0.3.6.apk') != ''
+        if: hashFiles('dist/RoadLens-0.4.0.apk') != ''
         run: bash ci/device.sh
       - name: Save instrumentation evidence
         uses: actions/upload-artifact@v4

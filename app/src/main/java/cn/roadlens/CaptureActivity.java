@@ -228,7 +228,8 @@ public final class CaptureActivity extends ComponentActivity {
         leaving=false;shouldPause=false;initial=null;approxBearing=Double.NaN;lastRead=0;lastResult=0;
         lastWarning="";candidate="";repeatWarning=0;reason="";observedMask=0;inactiveSince=0;startedRequest=Take.now();
         try {
-            Take a=new Take(road,taskId,currentMode,fps,cameraInfo,cameraId,fallback);take=a;
+            Take a=new Take(road,taskId,currentMode,fps,cameraInfo,cameraId,fallback);
+            a.rotation=getWindowManager().getDefaultDisplay().getRotation();take=a;
             FileOutputOptions opts=new FileOutputOptions.Builder(a.video).build();
             recording=video.getOutput().prepareRecording(this,opts).start(ContextCompat.getMainExecutor(this),event->{
                 if(event instanceof VideoRecordEvent.Start){
@@ -353,6 +354,13 @@ public final class CaptureActivity extends ComponentActivity {
         s.hash=Vision.fingerprint(y);s.linked=r.linked;s.repeat=r.repeat;s.issue=r.issue;s.motion=r.motion;
         a.thumb(y,s,degrees);
         long latency=(Take.now()-s.ns)/1000000;
+        if(!free&&s.located()&&s.device!=null&&cameraInfo!=null){
+            boolean vertical=a.rotation%2==0;
+            int width=vertical?900:1600,height=vertical?1600:900;
+            double f=survey.estimate(cameraInfo,width,height,a.rotation);
+            String optics=WorldLens.row(s,a.rotation,f/width,f/height);
+            if(optics!=null)a.line("optics",optics);
+        }
         a.line("quality_samples",s.csv(r,latency));a.count++;a.latencyMax=Math.max(a.latencyMax,latency);
         lastResult=Take.now();
         runOnUiThread(()->{
@@ -428,6 +436,10 @@ public final class CaptureActivity extends ComponentActivity {
             main.postDelayed(this,350);
             long t=Take.now();Sample s=telemetry.sample(t);
             mini.locate(s,started&&!stopping&&encodedBytes>0);
+            if(!free&&cameraInfo!=null&&survey!=null){
+                int rotation=getWindowManager().getDefaultDisplay().getRotation(),w=preview.getWidth(),h=preview.getHeight();
+                mini.viewCone(s,rotation,w,h,survey.estimate(cameraInfo,w,h,rotation));
+            }
             if(ready){
                 String focus=free?"自由取景 · 普通相机":mini.guidance();
                 if(!free&&surveyMap!=null&&surveyMap.corridor!=null)focus="虚拟墙 · "+surveyMap.corridor.summary();

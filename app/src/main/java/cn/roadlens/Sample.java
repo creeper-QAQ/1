@@ -6,7 +6,8 @@ import org.json.*;
 /** Time in a take is measured from the Start callback. It is not a decoder PTS. */
 final class Sample {
     static final String HEADER="elapsed_ns,take_ms,fix_ns,lat_deg,lon_deg,accuracy_m,speed_mps,azimuth_true_deg,pitch_deg,heading_error_deg,turn_dps,mean_y,dark,light,contrast,lap_rms,adaptive_min,patches,inliers,zones,flow_px,delta_y,repeat,linked,issue,hash64,thumbnail,source,image_ns,relative_deg,latency_ms";
-    long ns,ms,hash,frameNs;
+    long ns,ms,hash,frameNs,attitudeNs;
+    float[] device;float declination;
     String session="",thumb="",issue="",source="";
     Route.Fix fix;
     double az=Double.NaN, pitch=Double.NaN, headingError=Double.NaN, turn=Double.NaN, relative=Double.NaN;

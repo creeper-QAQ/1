@@ -135,7 +135,14 @@ public class CameraFlowTest {
         assertEquals("require two real decodable MP4 takes",2,successful);
         assertTrue("no actual preview samples",live>0);
         Archive.Review report=Archive.review(road,true);
-        SurveyMap.open(road,report.c).save();
+        SurveyMap world=SurveyMap.open(road,report.c);world.save();
+        WorldIndex index=new WorldIndex(world.map,References.list(road));
+        File packed=new File(area,"scene.zip");WorldPack.write(packed,world,index);
+        try(java.util.zip.ZipFile zip=new java.util.zip.ZipFile(packed)){
+            for(References.Item it:index.included)assertNotNull(zip.getEntry("frames/"+it.id()));
+            assertNotNull(zip.getEntry("observations.jsonl"));
+        }
+        Log.i("RoadLensCheck","world camera pack: actual movie references="+index.included.size()+" GPS located="+index.located);
         Exporter none=new Exporter(ctx.getContentResolver(),(f,a,b)->{});
         none.prepare(road,false,false,true);
         for(Exporter.Item x:none.files)assertFalse(x.name.endsWith(".jpg")||x.name.endsWith(".mp4"));

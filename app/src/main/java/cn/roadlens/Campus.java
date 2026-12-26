@@ -31,7 +31,7 @@ final class Campus {
         boolean needed(){return !covered()||missing;}
     }
     static final class Wall extends Edge {
-        final String building; final double height; final boolean assumed,ccw;
+        final String building; double height; boolean assumed,edited; final boolean ccw;
         final double normal;
         Wall(V a,V b,String building,String name,int i,double h,boolean guess,boolean ccw){
             super(a,b,building+"/F"+(i+1),name);this.building=building;this.height=h;this.assumed=guess;this.ccw=ccw;
@@ -39,6 +39,19 @@ final class Campus {
         }
         String label(){return name+" · "+id.substring(id.lastIndexOf('/')+1)+" "+new String[]{"北","东北","东","东南","南","西南","西","西北"}[Route.sector(normal,0)]+"面";}
     }
+    static final class Area {
+        final String id,name;final ArrayList<V> ring;
+        Area(String id,String name,ArrayList<V> ring){this.id=id;this.name=name;this.ring=ring;}
+        boolean contains(double x,double y){
+            boolean hit=false;
+            for(int i=1;i<ring.size();i++){
+                V a=ring.get(i-1),b=ring.get(i);
+                if((a.y>y)!=(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)hit=!hit;
+            }
+            return hit;
+        }
+    }
+    final ArrayList<Area> areas=new ArrayList<>();
     static final class Hit {
         Wall center; double distance;
         final LinkedHashSet<Wall> options=new LinkedHashSet<>();
@@ -113,7 +126,14 @@ final class Campus {
             V v=read(ring.getJSONArray(i));vs.add(v);
             if(i>0){V a=vs.get(i-1);area+=a.x*v.y-a.y*v.x;if(a.dist(v)<.05)throw new IOException("相邻顶点重复 "+id);}
         }
+        ArrayList<double[]> planar=new ArrayList<>();
+        for(int i=0;i+1<vs.size();i++)planar.add(new double[]{vs.get(i).x,vs.get(i).y});
+        if(!GeoSheet.simple(planar))throw new IOException("轮廓交叉、过密或无效 "+id);
         if(vs.size()<4||vs.get(0).dist(vs.get(vs.size()-1))>.01||abs(area)<1)throw new IOException("轮廓无效或未闭合 "+id);
+        if("ground".equals(p.optString("surface"))||p.has("leisure")&&!p.has("building")||
+            p.has("landuse")&&!p.has("building")||"water".equals(p.optString("natural"))){
+            areas.add(new Area(id,name,vs));return;
+        }
         double h=number(p,"height",-1,1,500);boolean assumed=h<0;
         if(assumed)h=number(p,"building:levels",3,1,120)*3.2;
         for(int i=0;i<vs.size()-1;i++){
@@ -154,7 +174,7 @@ final class Campus {
                 if(road)c.line(a,part,name,p);else c.polygon(a,part,name,p);
             }
         }
-        if(c.roads.isEmpty()&&c.walls.isEmpty())throw new IOException("未读到可步行线或建筑多边形");
+        if(c.roads.isEmpty()&&c.walls.isEmpty()&&c.areas.isEmpty())throw new IOException("未读到可步行线或建筑多边形");
         return c;
     }
     V nearest(V p){
@@ -201,11 +221,12 @@ final class Campus {
         if(usable&&s.linked&&!s.repeat&&s.issue.isEmpty())e.clear|=bit;
     }
     // Greedy edge service. Travel to the nearest unfinished edge only via the graph.
-    Plan plan(int from,boolean fill){
+    Plan plan(int from,boolean fill){return plan(from,fill,null);}
+    Plan plan(int from,boolean fill,Set<Edge> only){
         Plan p=new Plan();if(roads.isEmpty())return p;
         V start=from>=0&&from<nodes.size()&&!nodes.get(from).edges.isEmpty()?nodes.get(from):roads.get(0).a;
         p.via.add(start);
-        HashSet<Edge> todo=new HashSet<>();for(Edge e:roads)if(!fill||e.needed())todo.add(e);
+        HashSet<Edge> todo=new HashSet<>();for(Edge e:roads)if(only==null?(!fill||e.needed()):only.contains(e))todo.add(e);
         while(!todo.isEmpty()){
             V here=p.via.get(p.via.size()-1);
             Edge next=null;
@@ -235,10 +256,15 @@ final class Campus {
     JSONObject scene()throws Exception {
         JSONArray wallsOut=new JSONArray(),lines=new JSONArray();
         for(Wall w:walls)wallsOut.put(new JSONObject().put("id",w.id).put("building",w.building).put("name",w.name)
-            .put("a",w.a.xy()).put("b",w.b.xy()).put("height",w.height).put("assumedHeight",w.assumed)
+            .put("a",w.a.xy()).put("b",w.b.xy()).put("height",w.height).put("assumedHeight",w.assumed).put("heightEdited",w.edited)
             .put("outward",w.normal).put("ccw",w.ccw));
         for(Edge e:roads)lines.put(new JSONObject().put("id",e.id).put("name",e.name).put("a",e.a.xy()).put("b",e.b.xy()).put("width",e.width));
-        return new JSONObject().put("version",1).put("originLonLat",new JSONArray().put(lon).put(lat)).put("units","east_north_m")
+        JSONArray regions=new JSONArray();
+        for(Area area:areas){
+            JSONArray r=new JSONArray();for(V pt:area.ring)r.put(pt.xy());
+            regions.put(new JSONObject().put("id",area.id).put("name",area.name).put("ring",r));
+        }
+        return new JSONObject().put("version",1).put("areas",regions).put("originLonLat",new JSONArray().put(lon).put(lat)).put("units","east_north_m")
             .put("walls",wallsOut).put("roads",lines).put("assets",assets);
     }
 }

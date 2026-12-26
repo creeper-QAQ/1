@@ -19,7 +19,10 @@ import java.util.concurrent.*;
 import static cn.roadlens.Ui.*;
 
 public final class MainActivity extends ComponentActivity {
-    static final int RECORD=41,TREE=42,ONE=43,PERMS=44,MAP=45,AR_CHECK=46;
+    static final int RECORD=41,TREE=42,ONE=43,PERMS=44,MAP=45,AR_CHECK=46,ATLAS=47,PACK=48;
+    WorldIndex world;
+    String selection="";
+    boolean worldMode(){return settings!=null&&settings.optBoolean("world");}
     SurveyMap survey;
     java.util.List<References.Item> refs=new ArrayList<>();
     int refPage=0;String refFilter="";
@@ -120,28 +123,18 @@ public final class MainActivity extends ComponentActivity {
         if(value.isEmpty())throw new Exception("请填写名称");return value;
     }
     void home(){
-        road=null;review=null;c=null;settings=null;
-        beginPage("home","沿途   /   0.3.6   本地工作区","空间采集");
-        u.info(body,"房间、展厅、庭院、街道，都可以从这里开始。");
-        LinearLayout quick=u.card(body);quick.setBackground(u.box(INK,19));
-        u.add(quick,u.txt("自由空间",21,LIME,true),1);
-        u.add(quick,u.txt("贴面网格　·　引导球　·　暂停查漏",14,WHITE,false),9);
-        row(quick,u.button("深度扫描",LIME,INK,()->startFree(true)),u.button("普通取景",0xff315850,WHITE,()->startFree(false)));
-        u.add(quick,u.txt("无需地图或 GPS。贴面引导需设备支持 AR 深度。",12,0xffc3e1da,false),9);
-        u.add(quick,u.button("检查 AR 服务",0xff1d3c38,0xffd9f9ef,
-            ()->startActivityForResult(new Intent(this,SpaceActivity.class).putExtra("inspectAR",true),AR_CHECK)),8);
-        LinearLayout line=u.card(body);u.title(line,"沿线采集");
-        u.info(line,"按步行路线划定两侧虚拟墙，查看分段缺口。");
-        row(line,u.primary("从地图开始",()->quick(true)),u.light("先走一遍",()->quick(false)));
+        road=null;review=null;c=null;settings=null;selection="";world=null;refs=new ArrayList<>();survey=null;
+        beginPage("home","沿途   /   0.4.0   本地工作区","空间采集");
+        LinearLayout studio=u.card(body);studio.setBackground(u.box(INK,20));
+        u.add(studio,u.txt("街区实景建档",23,WHITE,true),2);
+        u.add(studio,u.txt("卫星图建模　·　实拍定位　·　按面查漏",14,0xffbcded6,false),6);
+        u.add(studio,u.button("＋ 新建实景项目",LIME,INK,()->new WorldStudio(this).create()),16);
+        u.add(studio,u.txt("手机本地处理，可导出三维粗模和 AI 参考包",12,0xffc0ded7,false),10);
         row(body,u.primary("＋ 路线项目",()->name(null,"project",root)),u.light(query.isEmpty()?"搜索":"清除筛选",()->{
             if(!query.isEmpty()){query="";home();return;}
             LinearLayout box=form();EditText input=u.field(box,"项目或道路","");dialog("查找道路",box,"搜索",()->{query=input.getText().toString().trim();home();});
         }));
         File[] projects=Archive.dirs(root);
-        if(projects.length==0){
-            LinearLayout p=u.card(body);u.title(p,"第一次扫描");
-            u.info(p,"先缓慢横移，浅蓝网格表示识别到的平面。开始扫描后，彩边扫过新增区域，白线表示录像中已重复取景，查漏时橙色区域表示当前可见的待补处。暂停查漏，点继续补拍。无深度的地方仍然未知。\n\n沿线任务可导入步行线，或先录一段单向轨迹，再选择起终点布置两侧虚拟墙。");
-        }
         for(int k=projects.length-1;k>=0;k--){
             File project=projects[k];
             try{
@@ -152,20 +145,32 @@ public final class MainActivity extends ComponentActivity {
                 if(chosen.isEmpty()&&!n.contains(query))continue;
                 LinearLayout card=u.card(body);u.title(card,n);
                 boolean space=roads.length>0&&Archive.road(roads[0]).optBoolean("free");
-                String group=space?"自由空间":roads.length+" 条路线";
+                boolean district=roads.length>0&&Archive.road(roads[0]).optBoolean("world");
+                String group=district?"实景项目":space?"自由空间":roads.length+" 条路线";
                 TextView total=u.info(card,group);
                 worker.execute(()->{long size=Archive.size(project);runOnUiThread(()->total.setText(group+"  ·  "+Archive.bytes(size)));});
                 for(File rd:chosen){
                     JSONObject cfg=Archive.road(rd);
                     File tasks=new File(rd,"reshoot_tasks.json");
-                    String status=space?"打开空间":tasks.exists()?"待处理 "+Archive.obj(tasks).getJSONArray("open").length():"进入分析";
+                    String status=district?(SurveyMap.base(rd).exists()?"三维街区":"继续建图"):space?"打开空间":tasks.exists()?"待处理 "+Archive.obj(tasks).getJSONArray("open").length():"进入分析";
                     Button b=u.button(cfg.optString("name")+"   ›\n"+Archive.takes(rd).length+" 段录像  ·  "+status,PALE,INK,()->{road=rd;load("road");});
                     b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setPadding(u.dp(13),u.dp(11),u.dp(13),u.dp(11));u.add(card,b,9);
                 }
-                if(space)row(card,u.light("项目管理",()->manage(project,"project")));
+                if(space||district)row(card,u.light("项目管理",()->manage(project,"project")));
                 else row(card,u.primary("＋ 添加道路",()->editRoad(project,null)),u.light("项目管理",()->manage(project,"project")));
             }catch(Exception e){u.info(body,"项目读取异常 · "+e.getMessage());}
         }
+        u.add(body,u.txt("更多采集模式",18,INK,true),20);
+        LinearLayout quick=u.card(body);quick.setBackground(u.box(INK,19));
+        u.add(quick,u.txt("自由空间",21,LIME,true),1);
+        u.add(quick,u.txt("贴面网格　·　引导球　·　暂停查漏",14,WHITE,false),9);
+        row(quick,u.button("深度扫描",LIME,INK,()->startFree(true)),u.button("普通取景",0xff315850,WHITE,()->startFree(false)));
+        u.add(quick,u.txt("无需地图或 GPS。贴面引导需设备支持 AR 深度。",12,0xffc3e1da,false),9);
+        u.add(quick,u.button("检查 AR 服务",0xff1d3c38,0xffd9f9ef,
+            ()->startActivityForResult(new Intent(this,SpaceActivity.class).putExtra("inspectAR",true),AR_CHECK)),8);
+        LinearLayout line=u.card(body);u.title(line,"沿线采集");
+        u.info(line,"按步行路线划定两侧虚拟墙，查看分段缺口。");
+        row(line,u.primary("从地图开始",()->quick(true)),u.light("先走一遍",()->quick(false)));
         u.info(body,"本机保存 · 卸载会清空应用数据，请先导出原片。拍摄时遵守现场管理要求，留意行人。");
     }
     void startFree(boolean depth){
@@ -275,6 +280,7 @@ public final class MainActivity extends ComponentActivity {
         Movie.recover(road);settings=Archive.road(road);waived=Archive.waivers(settings);
         review=Archive.review(road,true);c=review.c;
         survey=SurveyMap.open(road,c);survey.save();refs=References.list(road);
+        world=worldMode()&&survey.imported?new WorldIndex(survey.map,refs):null;
     }
     void show(String where){
         switch(where){case "map":mapPage();break;case "refs":gallery();break;case "tasks":tasks();break;case "matrix":matrix();break;case "takes":takes();break;
@@ -317,6 +323,7 @@ public final class MainActivity extends ComponentActivity {
         row(body,u.light("查看 Google 隐私政策",()->safe(()->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://policies.google.com/privacy"))))));
     }
     void roadPage(){
+        if(worldMode()){new WorldStudio(this).page();return;}
         if(free()){safe(this::spacePage);return;}
         beginPage("road","道路任务",settings.optString("name"));
         String a=settings.optString("start"),b=settings.optString("end"),z=settings.optString("zone");
@@ -347,7 +354,7 @@ public final class MainActivity extends ComponentActivity {
     }
     void extract(String where){
         async("从原片筛选参考图",()->{
-            Campus m=SurveyMap.base(road).isFile()?Campus.parse(Archive.obj(SurveyMap.base(road))):new Campus();
+            Campus m=SurveyMap.model(road);
             int n=0,failed=0;
             for(File t:Archive.takes(road))if(!References.index(t).exists()){
                 if(t.getUsableSpace()<300L*1024*1024){note="空间不足，原片已保留，可稍后补选图";break;}
@@ -441,6 +448,7 @@ public final class MainActivity extends ComponentActivity {
             map.invalidate();
             status.setText((survey.fill?"补拍":"首次")+" · "+survey.plan.summary()+(survey.unmatched>0?"\n"+survey.unmatched+" 面未自动规划，可单选立面":""));
             steps.setText(survey.steps());
+            if(!survey.target.isEmpty()&&survey.unmatched>0)status.setText("没有找到能看见所选立面的步道，请核对地图或另选目标");
         };
         map.change=()->async("沿道路重新规划",()->{survey.compute();survey.save();},update);
         row(body,u.light("放大",()->{map.zoom=Math.min(64,map.zoom*1.7);map.invalidate();}),
@@ -453,7 +461,7 @@ public final class MainActivity extends ComponentActivity {
         if(!m.walls.isEmpty()){
             ArrayList<String> opts=new ArrayList<>(),ids=new ArrayList<>();
             opts.add("全部无确认图的立面");ids.add("");
-            for(Campus.Wall w:m.walls)if(!survey.confirmed.contains(w.id)){opts.add(w.label()+" · "+w.id);ids.add(w.id);}
+            for(Campus.Wall w:m.walls)if(!survey.confirmed.contains(w.id)||w.id.equals(survey.target)){opts.add(w.label()+" · "+w.id);ids.add(w.id);}
             Spinner target=picker(body,"缺图立面，可单独指定观察目标",opts.toArray(new String[0]),ids.indexOf(survey.target));
             row(body,u.light("纳入补拍",()->{survey.target=ids.get(target.getSelectedItemPosition());survey.fill=true;map.change.run();}),
                     u.light("看参考图",()->{refFilter=ids.get(target.getSelectedItemPosition());refPage=0;gallery();}));
@@ -465,10 +473,10 @@ public final class MainActivity extends ComponentActivity {
     void gallery(){
         beginPage("refs","整个项目  /  原片选帧","建模参考图库");
         if(!note.isEmpty()){u.info(body,note);note="";}
-        u.info(body,"每段最多自动选 10 张，按清晰度、差异和新角度筛选。拍摄时点「标记路段」可优先留图。位置和方向只生成候选。");
+        u.info(body,(survey.imported?"每段随时长最多选 72 张，":"每段最多选 10 张，")+"按清晰度、差异和新角度筛选。拍摄时点「标记路段」可优先留图。位置和方向只生成候选。");
         ArrayList<References.Item> visible=new ArrayList<>();
         for(References.Item it:refs)if(refFilter.isEmpty()||refFilter.equals("pending")&&"pending".equals(it.data.optString("state"))||
-            refFilter.equals(it.data.optString("face"))||refFilter.equals(it.data.optString("candidate")))visible.add(it);
+            refFilter.equals(it.data.optString("face"))||(world==null?refFilter.equals(it.data.optString("candidate")):world.matches(it.id(),refFilter)))visible.add(it);
         row(body,u.light("全部",()->{refFilter="";refPage=0;gallery();}),u.light("待确认",()->{refFilter="pending";refPage=0;gallery();}),
             u.primary("补选新片",()->extract("refs")));
         u.info(body,"当前 "+visible.size()+" 张 · 已确认 "+survey.confirmed.size()+" 个立面"+(refFilter.isEmpty()?"":" · "+refFilter));
@@ -480,6 +488,11 @@ public final class MainActivity extends ComponentActivity {
             String id=j.optString("candidate");Campus.Wall w=survey.map.byId.get(id);
             String status="confirmed".equals(j.optString("state"))?"已确认 · "+j.optString("face")+" "+j.optString("prototype"):
                 "rejected".equals(j.optString("state"))?"已排除":w==null?"待人工归类":"候选 "+w.label()+(j.optBoolean("stableUnderPerturbation")?"":" · 有歧义");
+            if(world!=null&&world.frames.containsKey(item.id())){
+                WorldLens.Match match=world.frames.get(item.id());
+                if("pending".equals(j.optString("state")))status=match.hits.isEmpty()?"待人工归类":"候选 "+String.join("、",match.hits.keySet());
+                u.info(box,match.rays>1?"全幅取景估算 · "+match.rays+" 个方向":match.rays==1?"仅有中心视线":"定位或朝向待核对");
+            }
             u.add(box,u.txt(status,16,INK,true),9);
             u.info(box,takeName(item.take)+" · 约 "+j.optLong("take_ms")/1000.0+" 秒　"+j.optInt("width")+" × "+j.optInt("height")+
                 (j.optString("issue").isEmpty()?"":"\n"+j.optString("issue")));
@@ -499,20 +512,25 @@ public final class MainActivity extends ComponentActivity {
     }
     void reviewPhoto(References.Item item){
         LinearLayout box=form();JSONObject j=item.data;ImageView v=new ImageView(this);v.setAdjustViewBounds(true);u.add(box,v,0);showPhoto(v,item.photo,1440);
-        String initial=j.optString("face");if(initial.isEmpty())initial=j.optString("candidate");
-        u.info(box,"射线候选 "+j.optString("candidates")+"　时间是近似值。请核对朝向、遮挡、隐私和可辨认细节。");
+        String initial=j.optString("face");
+        WorldLens.Match projected=world==null?null:world.frames.get(item.id());
+        if(initial.isEmpty())initial=projected==null?j.optString("candidate"):world.matches(item.id(),refFilter)?refFilter:projected.center;
+        u.info(box,"射线候选 "+(projected==null?j.optString("candidates"):projected.hits.keySet().toString())+"　时间是近似值。请核对朝向、遮挡、隐私和可辨认细节。");
         Spinner kind=picker(box,"参考用途",References.TYPES,Arrays.asList(References.KEYS).indexOf(free()&&j.optString("state").equals("pending")?"other":j.optString("kind")));
         ArrayList<String> opts=new ArrayList<>(),ids=new ArrayList<>();ids.add("");opts.add("未绑定立面");
         for(Campus.Wall w:survey.map.walls){ids.add(w.id);opts.add(w.label()+" · "+w.id);}
-        Spinner wall=picker(box,"建筑立面",opts.toArray(new String[0]),ids.indexOf(initial));
+        if(world!=null)for(WorldIndex.Target t:world.objects.values())if(!t.kind.equals("wall")){ids.add(t.id);opts.add(t.name+" · "+t.id);}
+        Spinner wall=picker(box,"关联对象",opts.toArray(new String[0]),ids.indexOf(initial));
         EditText group=u.field(box,"原型编号或备注，例如 lamp 或 paving",j.optString("prototype"));
         Spinner state=picker(box,"处理结果",new String[]{"人工确认","退回待审","排除这张图"},0);
         dialog("核对实拍参考",box,"保存",()->{
             String type=References.KEYS[kind.getSelectedItemPosition()],id=ids.get(wall.getSelectedItemPosition());
             String flag=new String[]{"confirmed","pending","rejected"}[state.getSelectedItemPosition()];
             if(flag.equals("confirmed")&&type.equals("facade")&&id.isEmpty())throw new IOException("请选择对应立面。没有底图可先选其他用途");
-            String key=group.getText().toString().trim(),face=type.equals("facade")?id:"";
-            async("保存归档",()->{References.tag(item,flag,type,face,key.isEmpty()?type:key);readRoad();},this::gallery);
+            if(world!=null&&type.equals("facade")&&!survey.map.byId.containsKey(id))type="paving";
+            final String purpose=type;
+            String key=group.getText().toString().trim(),face=world!=null||type.equals("facade")?id:"";
+            async("保存归档",()->{References.tag(item,flag,purpose,face,key.isEmpty()?purpose:key);readRoad();},this::gallery);
         });
     }
     void capture(Coverage.Task task,String manual){
@@ -722,6 +740,7 @@ public final class MainActivity extends ComponentActivity {
     }
     @Override protected void onActivityResult(int request,int result,Intent intent){
         super.onActivityResult(request,result,intent);
+        if(request==ATLAS){if(road!=null)load("road");return;}
         if(request==AR_CHECK){if(result==RESULT_OK)startFree(true);return;}
         if(request==RECORD){
             if(result==RESULT_FIRST_USER&&road!=null){launchFree(false);return;}
@@ -731,11 +750,12 @@ public final class MainActivity extends ComponentActivity {
         }
         if(result!=RESULT_OK||intent==null||intent.getData()==null)return;
         Uri dest=intent.getData();String[] receipt={""};
+        if(request==PACK){new WorldStudio(this).save(dest);return;}
         if(request==MAP){
             async("校验并建立道路与立面索引",()->{
                 try(InputStream stream=getContentResolver().openInputStream(dest)){SurveyMap.install(road,stream);}
                 readRoad();
-            },this::mapPage);
+            },()->{if(worldMode())roadPage();else mapPage();});
             return;
         }
         if(request!=TREE&&request!=ONE)return;
