@@ -1,8 +1,31 @@
 # 沿途 RoadLens 开发交接
 
-更新于 2026-12-24。仓库 [creeper-QAQ/1](https://github.com/creeper-QAQ/1)，默认分支 [main](https://github.com/creeper-QAQ/1/tree/main)。本文件按公开仓库的范围整理需求，省略原话、原始文件和现场数据。
+2026-12-27 更新。仓库 [creeper-QAQ/1](https://github.com/creeper-QAQ/1)。**当前版本为 0.4.0 实景建档，后续开发从 [work/world-040](https://github.com/creeper-QAQ/1/tree/work/world-040) 最新提交接续。** [应用源码 4e5ad3a](https://github.com/creeper-QAQ/1/commit/4e5ad3a9d1f5e89e93782352bd71831a0b884b2d)，后续文档和电脑校验工具不改变 APK。默认分支 main 的应用仍保留 0.3.5，0.3.6 对照版保留在 work/plane-guide-036。新对话先核对远端分支头、当前工作区和未提交文件，避免用历史压缩包覆盖工作。
 
-**从这里接续**　当前试拍版是 **0.3.6**，代码在 [work/plane-guide-036](https://github.com/creeper-QAQ/1/tree/work/plane-guide-036)。默认分支 main 的应用仍为 **0.3.5**。先读[第 9 节的试拍版进展](#current036)，按开发分支最新提交接续。第 8 节记录的是已修复的历史失败。两版暂时并存，用于同设备对照。保留录制、质量检测、方向评估、补拍、复评和导出，不要把旧版模型输出接回录制流程。
+[操作与数据约定](https://github.com/creeper-QAQ/1/blob/work/world-040/docs/WORLD.md) · [完整测试](https://github.com/creeper-QAQ/1/blob/work/world-040/docs/TEST_REPORT.md) · [已知问题](https://github.com/creeper-QAQ/1/blob/work/world-040/docs/KNOWN_ISSUES.md)
+
+[RoadLens-0.4.0.apk](https://github.com/creeper-QAQ/1/actions/runs/51976677355/artifacts/17923561084) · [签名和单元测试](https://github.com/creeper-QAQ/1/actions/runs/51976677355/artifacts/17923241479) · [模拟器日志与合成样例](https://github.com/creeper-QAQ/1/actions/runs/51976677355/artifacts/17923615871) · [完整构建](https://github.com/creeper-QAQ/1/actions/runs/51976677355)
+
+## 0.4.0 需求与交付
+
+- 原始目标是用日常步行视频逐步采集街道或校园，实时检查画质、方向和漏拍点，支持有计划的补拍、复评与导出。最新调整是先在手机建立带坐标的粗模，把实拍证据对应到楼、墙、地面和拍摄方向，给后续 AI 补全和桌面制作使用。实拍、估算、人工确认和未知要能区分。
+- 从 0.3.6 交接基线 1f271e5 开出独立分支。[707f2a4](https://github.com/creeper-QAQ/1/commit/707f2a42b54708a0c63ec13510fb5a5b5f3cda35) 完成卫星图校准、三维预览、候选关联、规划与 AI 包。[4e5ad3a](https://github.com/creeper-QAQ/1/commit/4e5ad3a9d1f5e89e93782352bd71831a0b884b2d) 增加单面瞄准、手工四角校正、实景贴图、OBJ 材质导出和回读测试。
+- 首页首选「新建实景项目」。GeoSheet、RoofFinder、AtlasActivity 负责本地制图，也可导入 WGS84 GeoJSON。Campus 和 SurveyMap 保留现有道路规划，支持场地、楼高修订与单面目标。WorldStudio 和 WorldView 呈现粗模、走过、候选、缺图与人工确认。CaptureActivity 走 CameraX，街区模式不依赖 ARCore。旧版自由空间与沿线任务仍在「更多采集模式」。
+- Take、Telemetry、References 记录带单调时间的光学数据和视频参考帧。WorldLens 按相机朝向和视场取 9 × 7 个方向，WorldIndex 以原始帧、人工归属和当前几何重建候选。FacadeGuide 只辅助瞄准，FacadePhoto 读人工四角。WorldPack 导出本地 ZIP。使用工具 tools/check_world.py 检查 ZIP，旧版 tools/verify_export.py 仍检查原始目录。
+- 保留项目里的 campus.geojson、heights.json、satellite.png、drawing.json、itinerary.json、原始视频、质量与传感器 CSV、references/index.json 和照片。草稿与卫星图存在应用私有目录，不随 AI 包导出。不要把用户图像、现场坐标、签名材料或访问凭证提交到公开仓库。
+- 环境为 JDK 17、Gradle Wrapper 8.9、Android SDK 35、最低 API 26、OpenCV 4.12。CI 用 bash ci/build.sh 和 bash ci/device.sh。APK 调试签名，cn.roadlens.world，可独立安装，不迁移旧数据。SHA-256 `7931069d4908787bea8abf982379ab3c48fcc0533e8f19b61d2370cea60a57cf`。本次交接没有待提交的应用修改。
+- 65 项单元测试、Android 11 模拟器 13 项测试和额外一项服务识别通过。实录测试在模拟器无 GNSS 时保留图片且不生成定位。另用合成街区跑识别、投影、贴图、索引、排除和路线，电脑侧读回 OBJ 15 面。模拟器的两段连续录制约 2 fps。未在物理设备或真实卫星图上验证。只在历史版本里测过的内容不可写为新版现场结论。
+
+## 下一步验收
+
+1. 用可复核的两个远距离地标校准，另取第三个地标记录偏差。先走短路线，实测标定误差、相机朝向与时间偏差。不要从两个控制点本身反推精度。
+2. 用相邻建筑、拐角和树荫检查中心、侧边与遮挡。抽样逐图真值核对，报告候选命中率、错误楼栋、缺失姿态和人工修正次数。弱定位不得虚构已确认覆盖。
+3. 街区模式录制 10 分钟，核查掉帧、发热、暂停续录和原片可读性。导出后逐项回读确认相同帧号和材质，并在桌面复核方向、贴图比例和坐标。硬件和场地未达标前不要宣称厘米精度或自动完整重建。
+4. 视实测再决定视觉重定位、选帧时码精化、多图融合和推断补全。现版本用边缘候选加手工复核，尚无可靠的全自动建筑分类、实测深度和内置生成服务。
+
+---
+
+下面第 1–9 节为 0.3.5 与 0.3.6 的历史交接。其主线、安装包与旧验收优先级以本页上方为准。
 
 ## 1. 新 Work 先确认基线
 
