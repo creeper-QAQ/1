@@ -1,3 +1,34 @@
+# 沿途 0.4.0 实景建档测试报告
+
+2026-12-27（北京时间）　[应用提交 4e5ad3a](https://github.com/creeper-QAQ/1/commit/4e5ad3a9d1f5e89e93782352bd71831a0b884b2d)
+
+[RoadLens-0.4.0.apk](https://github.com/creeper-QAQ/1/actions/runs/51976677355/artifacts/17923561084) · [签名和单元测试](https://github.com/creeper-QAQ/1/actions/runs/51976677355/artifacts/17923241479) · [模拟器日志与合成样例](https://github.com/creeper-QAQ/1/actions/runs/51976677355/artifacts/17923615871) · [完整构建](https://github.com/creeper-QAQ/1/actions/runs/51976677355)
+
+## 已验证
+
+| 检查 | 结果 |
+| --- | --- |
+| 安装包 | 86,997,064 字节，SHA-256 `7931069d4908787bea8abf982379ab3c48fcc0533e8f19b61d2370cea60a57cf`。与单文件制品、SHA256SUMS 和本地解压结果一致。APK v2 签名通过 |
+| 构建配置 | cn.roadlens.world，0.4.0，版本码 10，最低 API 26，目标 API 35。arm64-v8a 与 x86_64 含 OpenCV。清单中无 INTERNET、RECORD_AUDIO、ACCESS_BACKGROUND_LOCATION |
+| 单元测试 | 13 个测试类，65 项通过，失败、异常、跳过均为 0。6 项新测试覆盖比例与旋转、轮廓自交和地标退化、双楼同框与遮挡、姿态失效、单目标路径、磁偏角和时间过期 |
+| 安卓测试 | Android 11 API 30 x86_64 模拟器，13 项通过，用时 70.762 秒。加装 1.49 测试服务后另一次只读检查通过，返回 SUPPORTED_INSTALLED。没有以此推断真机深度能力 |
+| 新街区取景 | 模拟相机录制 1 个可读 MP4，提取 1 张未定位照片。无有效 GPS，自动确认 0 个立面 |
+| 连续录制与原片 | 另测暂停、继续和结束，2 个可解码 AVC 片段，各 15 帧，720 × 1280。约 2.00、2.07 fps，质量采样 22、23 次，各提取 1 张。实拍包内两张引用均存在，定位数 0。模拟器帧率偏低 |
+| 受控图像 | 两个对比明显的合成矩形被识别并选中，加一条手描步道后保存 3 个对象。只验证轮廓提取与制图流程，未测真实卫星图识别率 |
+| 受控空间 | 2 栋楼、8 面墙、1 处场地、2 个路段，选一面后只安排 1 个目标路段。测试楼高修正、角度精度不足时隐藏线框、63 条视线、四角纠正、换绑清除旧贴图、排除照片。测试定位和测试图片仅存在于测试夹具中 |
+| 导出复核 | 从模拟器拉回独立的合成 ZIP，用 tools/check_world.py 验证 1 张照片、1 个有效位置、1 个贴图、15 个面、反向索引与材质指向。校正后的 JPEG 为 1229 × 1536，左上标记位置通过。VTK 9.3.1 独立读取 OBJ 得到 60 个顶点和 15 个面，最高点 12.5 米。未启动 Blender |
+| 原有桌面工具 | 本地 Python 发现 12 项用例，11 项通过，1 项旧版 Tk 图形界面用例因无显示器跳过。原始目录的模拟器导出回读和桌面 GLB 流程通过构建检查 |
+
+模拟器日志制品含 result.txt、measurements.txt、world-check.png、world-fixture.zip、ar-result.txt 等。world-fixture.zip 是程序生成的受控测试输入输出，不含用户实地资料。参考图、位置、轨迹、遮挡、楼高和轮廓的测试各有独立输入。合成定位与相机录制没有冒充同一次现场采集。
+
+## 现场待验证
+
+真实照片的屋顶误识别率、Android 16 ARM64 真机权限与相机兼容性、磁干扰、姿态与成片对时、街巷 GPS 漂移、树木遮挡、长录像的电量与发热、第三方文件提供器的写入与读回、AI 重建后的外观收益均未验证。建议按[街区指南](WORLD.md)从短街试起。
+
+---
+
+以下为历史版本的独立记录。
+
 # 沿途 · 引导 0.3.6 试拍版测试报告
 
 2026-12-24　[Android 源码 0999aa8](https://github.com/creeper-QAQ/1/commit/0999aa8f4d35ebe987e2f02a9a23e84c98b8f153) · [GitHub Actions](https://github.com/creeper-QAQ/1/actions/runs/51578330908) · [签名和测试 XML](https://github.com/creeper-QAQ/1/actions/runs/51578330908/artifacts/17765161312)

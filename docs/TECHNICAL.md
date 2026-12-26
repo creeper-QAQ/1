@@ -1,5 +1,9 @@
 # 技术审查与取舍
 
+## 0.4.0 街区坐标与照片证据
+
+[算法约定、数据结构、资料链接与操作步骤](WORLD.md)。AtlasActivity、GeoSheet 和 RoofFinder 完成前置建图。Campus 与 SurveyMap 共享地理原点，分离固定的底图和可改楼高。CaptureActivity 同步记录方向、角速度和估算内参。WorldLens 与 WorldIndex 在选帧后生成多对象候选。FacadeGuide 只帮助瞄准。FacadePhoto 读人工四角标注。WorldPack 在本机生成 ZIP，保留实拍、假设、推算、人工标注的区分。
+
 ## 0.3.6 贴面网格与连续新增区域
 
 AR 会话开启水平与垂直平面检测。PlaneFeed 取处于跟踪状态且未被合并的有限轮廓，变换到同一锚点。SurfaceGrid 以法线和距离复用平面坐标，仅对有深度、视角合适、投影落在多边形内的采样点计算显示位置。平面晚到时，既有顶点沿用原位置并绑定网格坐标。对不上平面的区域继续用局部深度。原始深度、置信度和多角度观测独立。
