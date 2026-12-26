@@ -1,5 +1,11 @@
 # 技术审查与取舍
 
+## 0.4.1 围栏与第三方地图
+
+[圈选操作和限制](FENCE.md)。MapGrid 按 [Web Mercator XYZ](https://wiki.openstreetmap.org/wiki/Slippy_map_tilenames) 转换屏幕和地图坐标。MapTiles 仅为静止视窗调度 HTTPS 请求，最多两个并发。OSM 使用应用标识、显式来源和 [HttpResponseCache](https://developer.android.com/reference/android/net/http/HttpResponseCache)。图层请求限定在固定服务，不跟随重定向。天地图密钥不写到用户项目和持久配置。
+
+Fence 在工作区的局部米制平面上判定边界距离。路线筛选按每条道路与边界的交点分割，检查每个区间的中点，连接线与目的路段使用同一集合。Fence.Watch 按唯一 GPS 时间戳处理精度带和稳定过渡。原始目录记录当时的状态，AI 包按当前边界重新分类。
+
 ## 0.4.0 街区坐标与照片证据
 
 [算法约定、数据结构、资料链接与操作步骤](WORLD.md)。AtlasActivity、GeoSheet 和 RoofFinder 完成前置建图。Campus 与 SurveyMap 共享地理原点，分离固定的底图和可改楼高。CaptureActivity 同步记录方向、角速度和估算内参。WorldLens 与 WorldIndex 在选帧后生成多对象候选。FacadeGuide 只帮助瞄准。FacadePhoto 读人工四角标注。WorldPack 在本机生成 ZIP，保留实拍、假设、推算、人工标注的区分。

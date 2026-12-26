@@ -1,3 +1,31 @@
+# 沿途 0.4.1 电子围栏测试报告
+
+2026-12-27（北京时间）　[应用提交 01825ff](https://github.com/creeper-QAQ/1/commit/01825ff7b70cc0f417ebd02bc0cff71c23492e13)
+
+[RoadLens-0.4.1.apk](https://github.com/creeper-QAQ/1/actions/runs/51979265997/artifacts/17923104717) · [签名和单元测试](https://github.com/creeper-QAQ/1/actions/runs/51979265997/artifacts/17924076813) · [模拟器记录与测试包](https://github.com/creeper-QAQ/1/actions/runs/51979265997/artifacts/17924372801) · [完整构建](https://github.com/creeper-QAQ/1/actions/runs/51979265997)
+
+## 构建与检查
+
+| 项目 | 实际结果 |
+| --- | --- |
+| APK | 87,029,872 字节，调试签名 v2 校验通过。SHA-256 为 `df8e5f74dc134a39a1c6cf538f732c34595c863562152aa0ad5ce7302ac8d984`。本地文件、单文件制品和 SHA256SUMS 一致 |
+| 兼容性 | cn.roadlens.fence，版本码 11，最低 API 26，目标 35，arm64-v8a 和 x86_64。清单增加 INTERNET。无后台定位和录音权限 |
+| JVM | 14 个测试类，72 项通过，零失败、异常和跳过。新增 7 项覆盖围栏几何、坐标变换、凹形跨界、路径筛选、精度带、重复定位和中断等情况 |
+| 安卓 | Android 11 API 30 x86_64 模拟器，主测试 16 项通过，耗时 83.003 秒。另一次安装测试服务后的 AR 只读检查通过，返回 SUPPORTED_INSTALLED |
+| 触屏与存储 | 地图平移、加点、拖动、撤回、保存后重开通过。测试瓦片源记录 9 次请求，无重复。空项目先存围栏，后加几何、切换路线限制和移除围栏后原编号保留 |
+| 相机 | 模拟器带围栏录制，保留 1 个可读 MP4 和 1 张无定位照片，检查拍摄时的边界快照和采样表。不能据此评估真机帧率、GPS 精度和进出事件 |
+| 数据回读 | 用 tools/check_world.py 分别校验新旧样例。fence-check.zip 含一条围栏、四张合成参考图，内、外、边界、未知各一张，一条轨迹点在圈内。无围栏的 world-fixture.zip 有 2 栋楼、8 面墙、1 片场地、2 条路、15 个网格面和 1 张材质。0.4.0 旧样例仍可读 |
+
+## 复验要点
+
+- 从本次模拟器记录中取出 fence-check.zip 与 world-fixture.zip，在仓库根目录分别执行 `python3 tools/check_world.py fence-check.zip` 和 `python3 tools/check_world.py world-fixture.zip`。测试图和定位是合成数据。
+- 地图测试使用本地测试源，未向真实图商发送自动化请求。尚未验证 OpenStreetMap 在目标网络的加载、天地图的密钥和服务配额、真实地图与 GPS 的偏差，以及 Android 16 真机的振动、温度和长录像。
+- 现场验收建议在开阔处先核对明显地标，画一个足够大的圈。保持前台取景，从圈内走到圈外后返回，每次跨过定位误差带后停留数秒。检查进出提示各一次、录像连续。再修改围栏，比较原始快照与重新导出后的照片归类。参见[圈选指南](FENCE.md)。
+
+---
+
+以下为 0.4.0 及更早版本的记录。
+
 # 沿途 0.4.0 实景建档测试报告
 
 2026-12-27（北京时间）　[应用提交 4e5ad3a](https://github.com/creeper-QAQ/1/commit/4e5ad3a9d1f5e89e93782352bd71831a0b884b2d)

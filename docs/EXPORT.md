@@ -1,5 +1,9 @@
 # 导出与复核
 
+## 电子围栏
+
+项目开启围栏时，0.4.1 随结构化导出写入 fence.geojson。原始录像目录保存 fence_at_capture.geojson 和 fence_samples.csv。AI 包按导出时围栏对照片和可信定位分别写入 fenceAtExport、fence_at_export。地图瓦片和服务密钥不会入包。见[字段约定](FENCE.md)。电脑校验工具兼容无围栏的 0.4.0 ZIP，手机没有 ZIP 恢复入口。
+
 ## 街区导出
 
 0.4.0 首页的「新建实景项目」支持两种输出。「导出 AI 包」会写入单一 ZIP，文件清单和相机约定见[街区指南](WORLD.md)。它包含参考图、位姿估计、几何体、人工贴图、轨迹和计划，不含原始 MP4 或卫星图。电脑可用 [check_world.py](../tools/check_world.py) 验证引用。

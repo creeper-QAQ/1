@@ -3,6 +3,7 @@ import argparse
 import csv
 import io
 import json
+import math
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -23,6 +24,23 @@ def check(path):
                  "campus.geojson", "itinerary.json", "observations.jsonl", "PROMPT.md"} <= names, "missing index")
         require(not any(n.lower().endswith((".mp4", "satellite.png", "drawing.json")) for n in names),
                 "private draft or movie in AI package")
+        fence = None
+        if "fence.geojson" in names:
+            fence = json.loads(z.read("fence.geojson"))
+            props = fence["properties"]
+            geom = fence["geometry"]
+            require(geom["type"] == "Polygon" and props["role"] == "capture_boundary", "boundary feature")
+            ring, = geom["coordinates"]
+            require(4 <= len(ring) <= 129 and ring[0] == ring[-1], "boundary closure")
+            require(all(-180 <= x <= 180 and -85 <= y <= 85 for x, y in ring), "boundary coordinates")
+            factor = 6371008.8 * math.pi / 180
+            xy = [((x-ring[0][0])*factor*math.cos(math.radians(ring[0][1])),
+                   (y-ring[0][1])*factor) for x, y in ring]
+            area = abs(sum(a*d-b*c for (a, b), (c, d) in zip(xy, xy[1:]))) / 2
+            length = sum(math.dist(a, b) for a, b in zip(xy, xy[1:]))
+            require(math.isclose(area, props["areaM2"], abs_tol=0.01), "boundary area")
+            require(math.isclose(length, props["perimeterM"], abs_tol=0.01), "boundary perimeter")
+        states = {"IN", "OUT", "EDGE", "UNKNOWN"}
         scene = json.loads(z.read("scene.json"))
         require(scene["axis"] == "east_north_up" and len(scene["originLonLat"]) == 2, "coordinate basis")
         walls, roads, areas = scene["walls"], scene["roads"], scene["areas"]
@@ -34,6 +52,8 @@ def check(path):
         with z.open("observations.jsonl") as source:
             for line in source:
                 row = json.loads(line)
+                if fence:
+                    require(row["fenceAtExport"] in states, "photo fence state")
                 key = row["frameId"]
                 require(key not in photos and row["state"] != "rejected", key)
                 require(row["path"] == "frames/" + key and row["path"] in names, key)
@@ -101,11 +121,18 @@ def check(path):
                         len(photos[key]["wallQuadUV"]) == 8, "texture source " + key)
         buildings = {w["building"] for w in walls}
         require(len(faces) == len(walls) + len(areas) + len(roads) + 2 * len(buildings), "mesh size")
-        steps = json.loads(z.read("itinerary.json"))["steps"]
+        itinerary = json.loads(z.read("itinerary.json"))
+        if fence:
+            require(itinerary["fenceRestricted"] == props["restrictRoute"], "route fence switch")
+        steps = itinerary["steps"]
         require(all(s["edge"] in by_id for s in steps), "route")
         with z.open("trajectory.csv") as stream:
-            fixes = sum(1 for _ in csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8")))
-        return dict(buildings=len(buildings), walls=len(walls), areas=len(areas), roads=len(roads),
+            fixes = 0
+            for row in csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8")):
+                if fence:
+                    require(row["fence_at_export"] in states, "GPS fence state")
+                fixes += 1
+        return dict(boundary=bool(fence), buildings=len(buildings), walls=len(walls), areas=len(areas), roads=len(roads),
                     steps=len(steps), photos=len(photos), positions=fixes, faces=len(faces),
                     textures=sum(bool(t) for t in faces.values()))
 
