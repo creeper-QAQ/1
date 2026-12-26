@@ -39,7 +39,8 @@ public final class CaptureActivity extends ComponentActivity {
     private PreviewSurvey survey;
     private SurfaceOverlay overlay;
     private CurtainView walls;
-    private boolean free;
+    private boolean free,district;
+    private FacadeGuide aim;
     private CampusMap mini;
     private SurveyMap surveyMap;
     private ProcessCameraProvider provider;
@@ -75,6 +76,7 @@ public final class CaptureActivity extends ComponentActivity {
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){
             ui.say("请先允许相机权限");finish();return;
         }
+        district=getIntent().getBooleanExtra("world",false);
         road=new File(getIntent().getStringExtra("road"));free=getIntent().getBooleanExtra("free",false);
         goal=getIntent().getStringExtra("goal");if(goal==null)goal="";
         taskId=getIntent().getStringExtra("task");if(taskId==null)taskId="";
@@ -91,6 +93,8 @@ public final class CaptureActivity extends ComponentActivity {
                 main.postDelayed(this,80);
                 if(ready){
                     int roll=getWindowManager().getDefaultDisplay().getRotation();long now=Take.now();
+                    if(district&&surveyMap!=null&&!surveyMap.target.isEmpty()&&cameraInfo!=null)
+                        aim.update(surveyMap,telemetry.sample(now),roll,survey.estimate(cameraInfo,preview.getWidth(),preview.getHeight(),roll));
                     survey.poll(now,level,telemetry,cameraInfo,started&&encodedBytes>0&&!stopping?take:null,roll);
                     if(!free&&surveyMap!=null&&surveyMap.corridor!=null)walls.update(surveyMap.corridor,telemetry,now,roll,survey.estimate(cameraInfo,preview.getWidth(),preview.getHeight(),roll));
                 }
@@ -115,8 +119,12 @@ public final class CaptureActivity extends ComponentActivity {
         walls=new CurtainView(this);frame.addView(walls,new FrameLayout.LayoutParams(-1,-1));
         overlay=new SurfaceOverlay(this);frame.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
         survey=new PreviewSurvey(preview,overlay);survey.road=road;
+        if(district){
+            survey.mode=2;overlay.setVisibility(View.GONE);
+            aim=new FacadeGuide(this);frame.addView(aim,new FrameLayout.LayoutParams(-1,-1));
+        }
         mini=new CampusMap(this,true);
-        FrameLayout.LayoutParams box=new FrameLayout.LayoutParams(ui.dp(wide?102:108),ui.dp(wide?102:108),Gravity.TOP|Gravity.END);
+        FrameLayout.LayoutParams box=new FrameLayout.LayoutParams(ui.dp(district?132:wide?102:108),ui.dp(district?132:wide?102:108),Gravity.TOP|Gravity.END);
         box.setMargins(0,ui.dp(9),ui.dp(9),0);frame.addView(mini,box);if(free)mini.setVisibility(View.GONE);
         timer=ui.txt("准备中",12,WHITE,true);timer.setBackground(ui.box(0xdd102b28,10));
         timer.setMaxWidth(ui.dp(202));timer.setPadding(ui.dp(10),ui.dp(5),ui.dp(10),ui.dp(5));
@@ -130,13 +138,15 @@ public final class CaptureActivity extends ComponentActivity {
         hint=ui.txt("请在允许通行的路面操作",17,AMBER,true);ui.add(panel,hint,8);
         hint.setMinLines(1);
         TextView legend=ui.txt("橙 待采  蓝 清晰  绿 多角度  紫 历史  空白 未知",12,0xffc3e9d4,false);
+        if(district)legend.setText("黄线 计划与候选　蓝点 轨迹　绿边 已确认");
         ui.add(panel,legend,4);
-        TextView toggle=ui.txt("实景 · 标准",12,LIME,true);toggle.setPadding(ui.dp(9),ui.dp(9),ui.dp(9),ui.dp(9));
+        TextView toggle=ui.txt(district?"局部跟踪 · 关":"实景 · 标准",12,LIME,true);toggle.setPadding(ui.dp(9),ui.dp(9),ui.dp(9),ui.dp(9));
         toggle.setBackground(ui.box(0xd9123029,12));
         FrameLayout.LayoutParams opt=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
         opt.setMargins(ui.dp(10),ui.dp(52),0,0);frame.addView(toggle,opt);
         toggle.setOnClickListener(v->{
             survey.mode=(survey.mode+1)%3;
+            if(district)overlay.setVisibility(survey.mode==2?View.GONE:View.VISIBLE);
             toggle.setText(new String[]{"实景 · 标准","实景 · 省电","实景 · 关闭"}[survey.mode]);
             overlay.offline(survey.mode==2?"实景暂停 · 保留画质检测":"重新跟踪");
         });
@@ -395,6 +405,15 @@ public final class CaptureActivity extends ComponentActivity {
         }
         if(!s.located())return "位置不确定，可用「标记路段」留时间点";
         if(!s.headed())return "朝向不确定，请平视并远离磁干扰";
+        if(district){
+            if(!aim.advice.isEmpty())return aim.advice;
+            if(mini.position!=null&&mini.data!=null&&mini.next<mini.data.plan.route.size()){
+                Campus.V step=mini.data.plan.via.get(mini.next+1);
+                if(mini.data.plan.route.get(mini.next).dist(mini.position)>12)return "请核对步道起点或调整计划";
+                return "下一节点约 "+Math.round(mini.position.dist(step))+" 米 · 缓慢横移";
+            }
+            return "缓慢换角度，重点拍清门窗和墙角";
+        }
         Route r=baseline.route;
         if(r==null){
             if(!Double.isFinite(approxBearing))return "首遍沿路单向走，避免原地转圈";
@@ -459,6 +478,7 @@ public final class CaptureActivity extends ComponentActivity {
                 dir=Double.isFinite(approxBearing)?"暂估"+Route.DIR[Route.sector(s.az,approxBearing)]:"方位 "+Math.round(s.az)+"°";
             }
             if(Double.isFinite(s.relative)&&!s.headed())dir="相对"+Route.DIR[Route.sector(s.relative,0)];
+            if(district&&s.headed())dir="方位 "+Math.round(s.az)+"°　俯仰 "+Math.round(s.pitch)+"°";
             String sp=s.located()&&Double.isFinite(s.fix.speed)?String.format(Locale.US,"%.1f m/s",s.fix.speed):"速度未知";
             status.setText(free?"普通取景 · 局部证据，未启用空间深度":dir+"　"+sp+"　"+telemetry.status(s));
             Take a=take;

@@ -67,6 +67,16 @@ final class WorldView extends View {
             boolean focus=w.id.equals(selected);
             int color=tint(w.id);if(color==0xff638783&&depth(w.b)<depth(w.a))color=0xff50736f;
             poly(c,face,color,focus?Color.WHITE:0xff254846,focus?2.1f:.6f);
+            Bitmap bmap=index.objects.get(w.id).preview;
+            if(bmap!=null&&abs(x-r)>2*dp){
+                float width=bmap.getWidth(),height=bmap.getHeight();
+                float[] dst=w.ccw?new float[]{x,y,r,b,r,y(w.b,0),x,y(w.a,0)}:new float[]{r,b,x,y,x,y(w.a,0),r,y(w.b,0)};
+                Matrix mat=new Matrix();
+                if(mat.setPolyToPoly(new float[]{0,0,width,0,width,height,0,height},0,dst,0,4)){
+                    c.drawBitmap(bmap,mat,new Paint(Paint.FILTER_BITMAP_FLAG));
+                    poly(c,face,Color.TRANSPARENT,focus?Color.WHITE:0xff59e2a9,focus?2:1);
+                }
+            }
             panels.add(new Panel(w.id,face));
         }
         boolean focus=selected.startsWith(group.get(0).building+"/");

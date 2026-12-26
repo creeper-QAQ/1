@@ -74,7 +74,7 @@ final class WorldStudio {
                 @Override public void onItemSelected(AdapterView<?> p,View v,int n,long id){
                     a.selection=ids.get(n);panel.selected=a.selection;panel.invalidate();
                     WorldIndex.Target obj=idx.objects.get(a.selection);Campus.Wall wall=m.byId.get(a.selection);
-                    height.setVisibility(wall==null?View.GONE:View.VISIBLE);route.setVisibility(wall==null||m.roads.isEmpty()?View.GONE:View.VISIBLE);
+                    height.setVisibility(wall==null?View.GONE:View.VISIBLE);route.setVisibility(wall==null?View.GONE:View.VISIBLE);route.setText(m.roads.isEmpty()?"瞄准这面":"去补这面");
                     desc.setText(obj.candidates.size()+" 张候选　"+obj.accepted.size()+" 张已确认"+(wall==null?"":
                         "\n楼高 "+String.format(Locale.CHINA,"%.1f",wall.height)+" 米"+(wall.edited?" · 人工输入":wall.assumed?" · 估计":" · 底图")+
                         "　预测取景 "+Integer.bitCount(obj.mask)+" / 12 格"));

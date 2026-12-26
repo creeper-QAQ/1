@@ -14,10 +14,12 @@ final class WorldIndex {
         final String id,name,kind;
         final Set<String> candidates=new LinkedHashSet<>(),accepted=new LinkedHashSet<>();
         int mask;
+        References.Item texture;
+        android.graphics.Bitmap preview;
         Target(String id,String name,String kind){this.id=id;this.name=name;this.kind=kind;}
         String state(){return !accepted.isEmpty()?"confirmed":!candidates.isEmpty()?"candidate":"unseen";}
         JSONObject json()throws Exception{
-            return new JSONObject().put("id",id).put("name",name).put("kind",kind).put("state",state())
+            return new JSONObject().put("id",id).put("textureSource",texture==null?"":texture.id()).put("name",name).put("kind",kind).put("state",state())
                 .put("wallCellMask",mask).put("candidateFrames",new JSONArray(candidates)).put("confirmedFrames",new JSONArray(accepted));
         }
     }
@@ -45,11 +47,18 @@ final class WorldIndex {
             }
             if("confirmed".equals(it.data.optString("state"))){
                 Target ref=objects.get(it.data.optString("face"));
-                if(ref!=null)ref.accepted.add(id);
+                if(ref!=null){
+                    ref.accepted.add(id);
+                    if(ref.kind.equals("wall")&&it.data.has("wallQuadUV")&&(ref.texture==null||ref.texture.data.optLong("quadAt")<it.data.optLong("quadAt")))ref.texture=it;
+                }
             }
         }
+        int previews=0;
         for(Campus.Wall w:m.walls){
             Target t=objects.get(w.id);
+            if(t.texture!=null&&previews++<64){
+                try{t.preview=FacadePhoto.make(t.texture,w,192);}catch(Exception ignored){}
+            }
             if(!t.accepted.isEmpty())confirmed++;else if(!t.candidates.isEmpty())waiting++;else unknown++;
         }
     }

@@ -37,6 +37,7 @@ final class References {
             if(!j.getString("file").equals(item.data.getString("file")))continue;
             JSONArray versions=j.optJSONArray("revisions");if(versions==null)versions=new JSONArray();
             versions.put(new JSONObject().put("when",System.currentTimeMillis()).put("state",state).put("kind",kind).put("face",face).put("prototype",group));
+            if(!state.equals("confirmed")||!face.equals(j.optString("face"))){j.remove("wallQuadUV");j.remove("quadAt");}
             j.put("revisions",versions).put("state",state).put("kind",kind).put("face",face).put("prototype",group);
             Archive.save(index(item.take),idx);return;
         }

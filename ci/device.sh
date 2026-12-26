@@ -42,6 +42,7 @@ sleep 3
 adb exec-out screencap -p > device-results/home.png
 adb shell am force-stop cn.roadlens.world
 timeout 210 adb shell am instrument -w -r cn.roadlens.world.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/result.txt
+adb exec-out run-as cn.roadlens.world cat cache/world-fixture.zip > device-results/world-fixture.zip || true
 adb exec-out run-as cn.roadlens.world cat cache/world-check.png > device-results/world-check.png || true
 adb logcat -d -s RoadLensCheck:I RoadLens:I Surfaces:I AndroidRuntime:E | tee device-results/measurements.txt
 grep -q 'OK (.* test' device-results/result.txt

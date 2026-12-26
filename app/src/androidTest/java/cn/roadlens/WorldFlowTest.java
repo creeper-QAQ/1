@@ -80,12 +80,19 @@ public class WorldFlowTest {
             Archive.write(new File(t,"gps.csv"),"header\n1000000,0,0,0,2,1,gps\n2000000,0,0,0,50,1,gps\n");
             File photos=Archive.dir(t,"references");
             Bitmap image=Bitmap.createBitmap(400,300,Bitmap.Config.ARGB_8888);
+            Canvas facade=new Canvas(image);facade.drawColor(0xffd0a987);
+            Paint window=new Paint();window.setColor(0xff335269);
+            for(int r=0;r<3;r++)for(int c=0;c<3;c++)facade.drawRect(76+98*c,61+68*r,126+98*c,103+68*r,window);
+            window.setColor(0xffb33c25);facade.drawRect(48,42,84,78,window);
             try(FileOutputStream out=new FileOutputStream(new File(photos,"ref_0.jpg"))){image.compress(Bitmap.CompressFormat.JPEG,92,out);}
             image.recycle();
             JSONObject j=new JSONObject().put("width",400).put("height",300).put("file","ref_0.jpg")
                 .put("cameraToENU",new JSONArray(new double[]{1,0,0,0,0,1,0,-1,0})).put("focalPxEstimate",310)
                 .put("lat",0).put("lon",0).put("accuracy",3).put("headingError",4).put("state","confirmed").put("face","B1/F1");
             Archive.save(References.index(t),new JSONObject().put("frames",new JSONArray().put(j)));
+            References.Item source=References.list(rd).get(0);
+            try{FacadePhoto.validate(new JSONArray(new double[]{0,0,0,1,1,1,1,0}));fail("reversed");}catch(IOException expected){}
+            FacadePhoto.apply(source,new JSONArray(new double[]{.08,.1,.88,.16,.9,.84,.12,.9}));
             WorldIndex idx=new WorldIndex(survey.map,References.list(rd));
             assertEquals(1,idx.confirmed);assertTrue(idx.waiting>=1);assertEquals(1,idx.projected);
             File out=new File(root,"world.zip");WorldPack.write(out,survey,idx);
@@ -93,11 +100,24 @@ public class WorldFlowTest {
                 assertTrue(read(z,"scene.obj").contains("o roof_2"));assertEquals(2,read(z,"trajectory.csv").split("\n").length);
                 JSONObject obs=new JSONObject(read(z,"observations.jsonl").trim());
                 assertEquals(63,obs.getJSONObject("projection").getInt("rayCount"));assertNotNull(z.getEntry(obs.getString("path")));
+                assertTrue(read(z,"scene.obj").contains("usemtl photo_1"));
+                assertTrue(read(z,"scene.mtl").contains("map_Kd textures/wall_1.jpg"));
+                try(InputStream in=z.getInputStream(z.getEntry("textures/wall_1.jpg"))){
+                    Bitmap restored=BitmapFactory.decodeStream(in);assertNotNull(restored);assertEquals(1536,restored.getHeight());assertEquals(1229,restored.getWidth());
+                    int pixel=restored.getPixel(121,180);
+                    assertTrue("outside top left",Color.red(pixel)>Color.green(pixel)+50);restored.recycle();
+                }
                 assertNull(z.getEntry("satellite.png"));assertNull(z.getEntry("video.mp4"));
                 assertEquals("confirmed",new JSONObject(read(z,"targets.json")).getJSONArray("targets").getJSONObject(0).getString("state"));
             }
+            java.nio.file.Files.copy(out.toPath(),new File(ctx.getCacheDir(),"world-fixture.zip").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             try(ActivityScenario<MainActivity> sc=ActivityScenario.launch(MainActivity.class)){
                 sc.onActivity(a->{
+                    FacadeGuide aim=new FacadeGuide(a);aim.layout(0,0,800,600);
+                    Sample sample=new Sample();sample.ns=200;sample.fix=new Route.Fix(200,0,0,2,0);
+                    sample.az=sample.pitch=0;sample.headingError=3;sample.device=new float[]{1,0,0,0,0,-1,0,1,0};
+                    aim.update(survey,sample,0,500);assertTrue(aim.show);
+                    sample.headingError=30;aim.update(survey,sample,0,500);assertFalse(aim.show);
                     a.road=rd;a.survey=survey;a.world=idx;a.refs=idx.included;
                     try{a.settings=Archive.road(rd);a.review=Archive.review(rd,false);}catch(Exception ex){throw new RuntimeException(ex);}
                     a.roadPage();assertNotNull(CameraFlowTest.find(a.getWindow().getDecorView(),"导出 AI 包"));
@@ -106,9 +126,11 @@ public class WorldFlowTest {
                 Bitmap snap=InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
                 if(snap!=null)try(FileOutputStream o=new FileOutputStream(new File(ctx.getCacheDir(),"world-check.png"))){snap.compress(Bitmap.CompressFormat.PNG,100,o);snap.recycle();}
             }
+            References.tag(idx.included.get(0),"confirmed","facade","B2/F1","facade");
+            assertFalse(References.list(rd).get(0).data.has("wallQuadUV"));
             References.tag(idx.included.get(0),"rejected","facade","","");
             assertEquals(0,new WorldIndex(survey.map,References.list(rd)).included.size());
-            Log.i("RoadLensCheck","world synthetic fixture: height, targeted path, camera rays, ZIP links and rejection OK");
+            Log.i("RoadLensCheck","world synthetic fixture: height, targeted path, camera rays, rectified JPG + MTL + OBJ, ZIP links and rejection OK");
         }finally{Archive.remove(root);}
     }
 }

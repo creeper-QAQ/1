@@ -79,6 +79,32 @@ public class CameraFlowTest {
             sc.onActivity(a->assertNotNull(find(a.getWindow().getDecorView(),"空间采集")));
         }
     }
+    @Test public void worldCaptureKeepsUnlocatedVideo()throws Exception{
+        File area=Archive.dir(ctx.getCacheDir(),"world-camera-"+Archive.id());
+        File project=Archive.create(area,"project","World camera AVD");
+        File road=Archive.create(new File(project,"roads"),"road","World");
+        Archive.save(new File(road,"road.json"),Archive.road(road).put("world",true));
+        SurveyMap.install(road,new ByteArrayInputStream(fixture().getBytes("UTF-8")));
+        SurveyMap map=SurveyMap.open(road,Archive.review(road,true).c);
+        map.target="A/F1";map.fill=true;map.compute();map.save();
+        Intent intent=new Intent(ctx,CaptureActivity.class).putExtra("road",road.getAbsolutePath()).putExtra("world",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try(ActivityScenario<CaptureActivity> sc=ActivityScenario.launch(intent)){
+            record(sc,"开始录制");assertTrue(click(sc,"结束",8));
+            for(int i=0;i<140;i++){
+                File[] dirs=Archive.takes(road);
+                if(dirs.length>0&&Movie.active.isEmpty()&&Archive.obj(new File(dirs[dirs.length-1],"session.json")).optBoolean("finalized"))break;
+                SystemClock.sleep(250);
+            }
+        }
+        int frames=0;
+        for(File dir:Archive.takes(road))frames+=References.extract(dir,map.map);
+        WorldIndex idx=new WorldIndex(map.map,References.list(road));
+        assertEquals(0,idx.projected);assertEquals(0,idx.located);assertEquals(0,idx.confirmed);
+        assertEquals(1,Archive.review(road,true).activeTakes);
+        assertEquals(frames,idx.included.size());
+        Log.i("RoadLensCheck","world mode recording: usable MP4=1, photos="+frames+" unlocated="+idx.included.size());
+        Archive.remove(area);
+    }
     @Test public void actualCameraApiPauseResumeInspectExport()throws Exception{
         File area=Archive.dir(ctx.getCacheDir(),"androidTest-"+Archive.id());
         File project=Archive.create(area,"project","Device test");

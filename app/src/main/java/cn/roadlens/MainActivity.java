@@ -497,11 +497,13 @@ public final class MainActivity extends ComponentActivity {
             u.info(box,takeName(item.take)+" · 约 "+j.optLong("take_ms")/1000.0+" 秒　"+j.optInt("width")+" × "+j.optInt("height")+
                 (j.optString("issue").isEmpty()?"":"\n"+j.optString("issue")));
             row(box,u.primary("查看与归档",()->reviewPhoto(item)),u.light("回看原片",()->play(item.take,j.optLong("take_ms"))));
+            if(world!=null&&"confirmed".equals(j.optString("state"))&&survey.map.byId.containsKey(j.optString("face")))
+                u.add(box,u.light(j.has("wallQuadUV")?"重新校正或移除贴图":"点四角贴到这面墙",()->FacadePhoto.open(this,item)),7);
             v.setOnClickListener(e->reviewPhoto(item));
         }
         if(refPage>0)row(body,u.light("上一页",()->{refPage--;gallery();}));
         if(first+6<visible.size())row(body,u.light("下一页",()->{refPage++;gallery();}));
-        row(body,free()?u.light("回到空间",this::roadPage):u.light("缺图与路线",this::mapPage),u.primary("导出",this::exportPage));
+        row(body,free()?u.light("回到空间",this::roadPage):u.light("缺图与路线",this::mapPage),worldMode()?u.primary("导出 AI 包",()->new WorldStudio(this).export()):u.primary("导出",this::exportPage));
     }
     void showPhoto(ImageView v,File file,int limit){
         worker.execute(()->{
@@ -534,7 +536,7 @@ public final class MainActivity extends ComponentActivity {
         });
     }
     void capture(Coverage.Task task,String manual){
-        Intent i=new Intent(this,CaptureActivity.class).putExtra("road",road.getAbsolutePath());
+        Intent i=new Intent(this,CaptureActivity.class).putExtra("road",road.getAbsolutePath()).putExtra("world",worldMode());
         if(task!=null)i.putExtra("goal","补拍 · "+task.title).putExtra("dir",task.dir).putExtra("first",task.first)
                 .putExtra("last",task.last).putExtra("task",task.key());
         if(manual!=null)i.putExtra("goal","复核补录，沿首遍正向行走").putExtra("task",manual);

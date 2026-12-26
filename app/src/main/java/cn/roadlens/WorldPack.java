@@ -22,6 +22,7 @@ final class WorldPack {
         wallCellMask 为立面从 a 到 b 四列、从下到上三行的按位并集，bit=列+4×行，仅用于补拍提示。withinSensorLimits 也不能证明真实可见。
         confirmedFrames 只表示人确认过对象归属，不代表整面拍全。candidateFrames 可能包含遮挡、指北偏差和误认，请逐图核实。unseen 表示没有关联照片。
         以确认图为优先，交叉核对多角度拍摄的窗格、入口、层高和材料。保持建筑相对位置，重复构件可按原型复用。缺失细节单列为推断，保留来源图 ID，补全不冒充实测。
+        scene.mtl 引用 textures 目录中的人工校正照片。wallQuadUV 是来源照片的左上、右上、右下、左下四角。textureSource 是采用的图像 ID，遮挡和拍摄透视仍需复核。
         trajectory.csv 按录像分段，步行轨迹不等于有效覆盖。itinerary.json 为计划路径，不能当成实走记录。
         """;
     static void add(ZipOutputStream z,String name,String text)throws Exception{
@@ -38,7 +39,21 @@ final class WorldPack {
             add(z,"PROMPT.md",GUIDE);
             add(z,"campus.geojson",SurveyMap.base(r));
             add(z,"scene.json",s.map.scene().put("axis","east_north_up").toString());
-            add(z,"scene.obj",mesh(s.map));
+            StringBuilder materials=new StringBuilder("newmtl neutral\nKd 0.74 0.78 0.76\n");
+            int number=0;
+            for(Campus.Wall wall:s.map.walls){
+                number++;References.Item source=index.objects.get(wall.id).texture;
+                if(source==null)continue;
+                String file="textures/wall_"+number+".jpg";
+                android.graphics.Bitmap texture=FacadePhoto.make(source,wall,1536);
+                try{
+                    z.putNextEntry(new ZipEntry(file));
+                    if(!texture.compress(android.graphics.Bitmap.CompressFormat.JPEG,94,z))throw new IOException("无法写入贴图 "+wall.label());
+                    z.closeEntry();
+                }finally{texture.recycle();}
+                materials.append("newmtl photo_").append(number).append("\nKd 1 1 1\nmap_Kd ").append(file).append('\n');
+            }
+            add(z,"scene.obj",mesh(s.map,index));add(z,"scene.mtl",materials.toString());
             add(z,"itinerary.json",new File(r,"itinerary.json"));
             add(z,"targets.json",index.targets().toString());
             z.putNextEntry(new ZipEntry("observations.jsonl"));
@@ -69,16 +84,21 @@ final class WorldPack {
     static void face(StringBuilder txt,int n,boolean forward){
         txt.append("f");for(int j=0;j<n;j++)txt.append(" -").append(forward?n-j:j+1);txt.append('\n');
     }
-    static String mesh(Campus m){
-        StringBuilder txt=new StringBuilder("# RoadLens ENU metres, Z up\n");
+    static String mesh(Campus m,WorldIndex index){
+        StringBuilder txt=new StringBuilder("# RoadLens ENU metres, Z up\nmtllib scene.mtl\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n");
         Map<String,List<Campus.Wall>> buildings=new LinkedHashMap<>();
         int i=0;
         for(Campus.Wall w:m.walls){
             buildings.computeIfAbsent(w.building,k->new ArrayList<>()).add(w);
             txt.append("o wall_").append(++i).append('\n');
-            vertex(txt,w.a,0);vertex(txt,w.b,0);vertex(txt,w.b,w.height);vertex(txt,w.a,w.height);face(txt,4,w.ccw);
+            vertex(txt,w.a,0);vertex(txt,w.b,0);vertex(txt,w.b,w.height);vertex(txt,w.a,w.height);
+            if(index.objects.get(w.id).texture==null){txt.append("usemtl neutral\n");face(txt,4,w.ccw);}
+            else{
+                txt.append("usemtl photo_").append(i).append('\n');
+                txt.append(w.ccw?"f -4/1 -3/2 -2/3 -1/4\n":"f -3/1 -4/2 -1/3 -2/4\n");
+            }
         }
-        i=0;
+        txt.append("usemtl neutral\n");i=0;
         for(List<Campus.Wall> walls:buildings.values()){
             txt.append("o roof_").append(++i).append('\n');
             for(Campus.Wall wall:walls)vertex(txt,wall.a,wall.height);face(txt,walls.size(),walls.get(0).ccw);
