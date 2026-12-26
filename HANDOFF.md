@@ -1,10 +1,23 @@
 # 沿途 RoadLens 开发交接
 
-2026-12-27 更新。仓库 [creeper-QAQ/1](https://github.com/creeper-QAQ/1)。**当前版本为 0.4.0 实景建档，后续开发从 [work/world-040](https://github.com/creeper-QAQ/1/tree/work/world-040) 最新提交接续。** [应用源码 4e5ad3a](https://github.com/creeper-QAQ/1/commit/4e5ad3a9d1f5e89e93782352bd71831a0b884b2d)，后续文档和电脑校验工具不改变 APK。默认分支 main 的应用仍保留 0.3.5，0.3.6 对照版保留在 work/plane-guide-036。新对话先核对远端分支头、当前工作区和未提交文件，避免用历史压缩包覆盖工作。
+2026-12-27 更新。当前试拍版为 **0.4.1 地图与电子围栏**，接续开发请从 [work/geofence-041](https://github.com/creeper-QAQ/1/tree/work/geofence-041) 最新提交开始。[应用提交 01825ff](https://github.com/creeper-QAQ/1/commit/01825ff7b70cc0f417ebd02bc0cff71c23492e13) 基于 [0.4.0 的交接提交 c3edbda](https://github.com/creeper-QAQ/1/commit/c3edbdadd9ff0274a874040b29576d5ce3b9b6e5)。后续只更新文档和 ZIP 校验脚本。默认分支 main 的应用仍为 0.3.5，0.4.0 保留在 work/world-040。接手时先核对远端分支头、工作区和未提交修改。
 
-[操作与数据约定](https://github.com/creeper-QAQ/1/blob/work/world-040/docs/WORLD.md) · [完整测试](https://github.com/creeper-QAQ/1/blob/work/world-040/docs/TEST_REPORT.md) · [已知问题](https://github.com/creeper-QAQ/1/blob/work/world-040/docs/KNOWN_ISSUES.md)
+[圈选指南](https://github.com/creeper-QAQ/1/blob/work/geofence-041/docs/FENCE.md) · [三维街区](https://github.com/creeper-QAQ/1/blob/work/geofence-041/docs/WORLD.md) · [测试报告](https://github.com/creeper-QAQ/1/blob/work/geofence-041/docs/TEST_REPORT.md) · [已知问题](https://github.com/creeper-QAQ/1/blob/work/geofence-041/docs/KNOWN_ISSUES.md)
 
-[RoadLens-0.4.0.apk](https://github.com/creeper-QAQ/1/actions/runs/51976677355/artifacts/17923561084) · [签名和单元测试](https://github.com/creeper-QAQ/1/actions/runs/51976677355/artifacts/17923241479) · [模拟器日志与合成样例](https://github.com/creeper-QAQ/1/actions/runs/51976677355/artifacts/17923615871) · [完整构建](https://github.com/creeper-QAQ/1/actions/runs/51976677355)
+[RoadLens-0.4.1.apk](https://github.com/creeper-QAQ/1/actions/runs/51979265997/artifacts/17923104717) · [签名和单元测试](https://github.com/creeper-QAQ/1/actions/runs/51979265997/artifacts/17924076813) · [模拟器记录与测试包](https://github.com/creeper-QAQ/1/actions/runs/51979265997/artifacts/17924372801) · [完整构建](https://github.com/creeper-QAQ/1/actions/runs/51979265997)
+
+## 0.4.1 交付与后续验收
+
+- 目标是在第三方地图上划定采集范围，延续街区粗模、实拍关联、方向覆盖、路线规划与导出。允许先存一条围栏直接拍。在线底图用于定位和手工描画，楼体自动建议仍只对用户导入并标定的本地影像生效。
+- 项目上限为一个简单多边形，可从圆形开始。地图入口在 WorldStudio。FenceActivity、FenceMap、MapGrid、MapTiles 负责编辑与显示。OpenStreetMap 和天地图图层需用户主动选择。后者使用用户本次编辑填写的服务密钥。禁止把地图密钥、位置轨迹、真实素材和签名文件提交到公共仓库。
+- Fence 和 FenceFile 管几何、进出判定与存盘。Campus 等路径代码检查整段与连接线。CaptureActivity 仅在前台取景时提醒，GPS 误差覆盖边界时等待。越界继续录制。Take 保留当时的边界和采样。WorldPack 按导出时的边界分类。保留项目编号、历史照片和拍摄快照。
+- 本版用 JDK 17、Gradle 8.9、Android SDK 35，独立调试包 cn.roadlens.fence，不自动继承旧版目录。保留旧安装和原始数据。此交接无依赖的未提交应用修改。构建制品有保留期限。
+- 已通过 72 项 JVM 测试、16 项安卓模拟器测试和额外一次 AR 服务只读检查。两种新导出样例及旧样例均已回读。测试瓦片、合成定位和模拟器画面不能替代现场验证。
+- 下步优先核对目标手机两个图层的加载、地标与 GPS 对齐。用真实步道检查跨界一次只提醒一次、误差带不反复提醒、录制持续、修改边界后新分类与原始快照可追溯。再评估长录像和耗电。若图商无法访问，应仍能切换本机项目图继续圈选。旧版 AR 故障与建模限制见下文。
+
+---
+
+以下是历史版本记录，接续时以本页顶部的分支和版本为准。
 
 ## 0.4.0 需求与交付
 
