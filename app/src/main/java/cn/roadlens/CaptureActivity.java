@@ -33,7 +33,10 @@ public final class CaptureActivity extends ComponentActivity {
     private final ExecutorService analysis=Executors.newSingleThreadExecutor();
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private Ui ui;
-    private TextView timer,status,quality,hint,label;
+    private TextView timer,status,quality,hint,label,fenceHint;
+    private final Fence.Watch watch=new Fence.Watch();
+    private long lastFenceFix,transitionUntil;
+    private String transitionText="";
     private Button shutter,done,marker,calibrate;
     private PreviewView preview;
     private PreviewSurvey survey;
@@ -137,6 +140,7 @@ public final class CaptureActivity extends ComponentActivity {
         quality=ui.txt("等待采样",13,0xffc2d9d2,false);ui.add(panel,quality,4);
         hint=ui.txt("请在允许通行的路面操作",17,AMBER,true);ui.add(panel,hint,8);
         hint.setMinLines(1);
+        fenceHint=ui.txt("",14,LIME,true);ui.add(panel,fenceHint,5);fenceHint.setVisibility(View.GONE);
         TextView legend=ui.txt("橙 待采  蓝 清晰  绿 多角度  紫 历史  空白 未知",12,0xffc3e9d4,false);
         if(district)legend.setText("黄线 计划与候选　蓝点 轨迹　绿边 已确认");
         ui.add(panel,legend,4);
@@ -239,7 +243,7 @@ public final class CaptureActivity extends ComponentActivity {
         lastWarning="";candidate="";repeatWarning=0;reason="";observedMask=0;inactiveSince=0;startedRequest=Take.now();
         try {
             Take a=new Take(road,taskId,currentMode,fps,cameraInfo,cameraId,fallback);
-            a.rotation=getWindowManager().getDefaultDisplay().getRotation();take=a;
+            a.rotation=getWindowManager().getDefaultDisplay().getRotation();take=a;lastFenceFix=0;
             FileOutputOptions opts=new FileOutputOptions.Builder(a.video).build();
             recording=video.getOutput().prepareRecording(this,opts).start(ContextCompat.getMainExecutor(this),event->{
                 if(event instanceof VideoRecordEvent.Start){
@@ -449,12 +453,36 @@ public final class CaptureActivity extends ComponentActivity {
             lastBuzz=now;
         }
     }
+    void checkFence(Sample s,long t){
+        Fence fence=surveyMap==null?null:surveyMap.fence;
+        if(free||fence==null){fenceHint.setVisibility(View.GONE);return;}
+        watch.sample(fence,s.fix,t);
+        if(!watch.event.isEmpty()){
+            boolean entered="enter".equals(watch.event);
+            transitionText=entered?"已进入采集范围":"已离开采集范围";
+            transitionUntil=t+3000000000L;
+            if(vibrate){
+                Vibrator buzz=(Vibrator)getSystemService(VIBRATOR_SERVICE);
+                if(buzz!=null&&buzz.hasVibrator())buzz.vibrate(VibrationEffect.createWaveform(
+                    entered?new long[]{0,85}:new long[]{0,100,90,160},-1));
+            }
+        }
+        fenceHint.setVisibility(View.VISIBLE);
+        fenceHint.setTextColor(watch.current==Fence.State.IN&&watch.stable==Fence.State.IN?LIME:AMBER);
+        fenceHint.setText(t<transitionUntil&&watch.current==watch.stable?transitionText+" · "+watch.status():watch.status());
+        Take a=take;
+        if(started&&!stopping&&a!=null&&s.located()&&s.fix.ns>lastFenceFix&&s.fix.ns>=a.started){
+            lastFenceFix=s.fix.ns;
+            a.line("fence_samples",t+","+s.fix.ns+","+watch.metres+","+watch.current+","+watch.stable+","+watch.event);
+        }
+    }
     private final Runnable tick=new Runnable(){
         public void run(){
             if(isDestroyed()||isFinishing())return;
             main.postDelayed(this,350);
             long t=Take.now();Sample s=telemetry.sample(t);
             mini.locate(s,started&&!stopping&&encodedBytes>0);
+            checkFence(s,t);
             if(!free&&cameraInfo!=null&&survey!=null){
                 int rotation=getWindowManager().getDefaultDisplay().getRotation(),w=preview.getWidth(),h=preview.getHeight();
                 mini.viewCone(s,rotation,w,h,survey.estimate(cameraInfo,w,h,rotation));

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
@@ -9,7 +10,7 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.ar" android:required="false"/>
     <queries><package android:name="com.google.ar.core"/></queries>
-    <application android:label="沿途 · 实景建档 0.4.0" android:theme="@style/RoadTheme"
+    <application android:label="沿途 · 实景建档 0.4.1" android:theme="@style/RoadTheme"
         android:icon="@drawable/ic_road" android:allowBackup="false"
         android:supportsRtl="true" android:usesCleartextTraffic="false">
         <meta-data android:name="com.google.ar.core" android:value="optional"/>
@@ -17,6 +18,7 @@
         <activity android:name=".SpaceReviewActivity" android:screenOrientation="locked" android:exported="false"/>
         <activity android:name=".CaptureActivity" android:exported="false"
             android:screenOrientation="locked"/>
+        <activity android:name=".FenceActivity" android:screenOrientation="portrait" android:exported="false"/>
         <activity android:name=".AtlasActivity" android:screenOrientation="portrait" android:exported="false"/>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

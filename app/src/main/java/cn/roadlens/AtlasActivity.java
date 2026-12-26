@@ -204,6 +204,7 @@ public final class AtlasActivity extends Activity {
                 floors=Integer.parseInt(field.getText().toString().trim());if(floors<1||floors>120)throw new NumberFormatException();
                 if(SurveyMap.base(road).exists())throw new IOException("此项目已有底图");
                 JSONObject geo=fit(second).build(saved,floors);
+                FenceFile.check(Campus.parse(geo),FenceFile.load(road));
                 Archive.save(SurveyMap.base(road),geo);
                 d.dismiss();setResult(RESULT_OK);finish();
             }catch(NumberFormatException e){u.say("楼层请填 1–120 的整数");}catch(Exception e){u.say("请检查底图 "+e.getMessage());}

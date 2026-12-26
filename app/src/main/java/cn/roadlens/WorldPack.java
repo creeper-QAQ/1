@@ -23,6 +23,7 @@ final class WorldPack {
         confirmedFrames 只表示人确认过对象归属，不代表整面拍全。candidateFrames 可能包含遮挡、指北偏差和误认，请逐图核实。unseen 表示没有关联照片。
         以确认图为优先，交叉核对多角度拍摄的窗格、入口、层高和材料。保持建筑相对位置，重复构件可按原型复用。缺失细节单列为推断，保留来源图 ID，补全不冒充实测。
         scene.mtl 引用 textures 目录中的人工校正照片。wallQuadUV 是来源照片的左上、右上、右下、左下四角。textureSource 是采用的图像 ID，遮挡和拍摄透视仍需复核。
+        有界项目的 fence.geojson 是导出时的电子围栏。fenceAtExport 和轨迹的 fence_at_export 根据当前围栏归类为 IN、OUT、EDGE 或 UNKNOWN。越界和弱定位照片仍保留，请分开审阅。只有围栏而没有底图时，campus.geojson 的要素为空。
         trajectory.csv 按录像分段，步行轨迹不等于有效覆盖。itinerary.json 为计划路径，不能当成实走记录。
         """;
     static void add(ZipOutputStream z,String name,String text)throws Exception{
@@ -32,12 +33,14 @@ final class WorldPack {
         z.putNextEntry(new ZipEntry(name));Files.copy(f.toPath(),z);z.closeEntry();
     }
     static void write(File dest,SurveyMap s,WorldIndex index)throws Exception{
-        if(!s.imported)throw new IOException("请先建图");
+        if(!s.ready())throw new IOException("请先建图或保存围栏");
         File r=s.road;
         try(ZipOutputStream z=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(dest)))){
             z.setLevel(2);
             add(z,"PROMPT.md",GUIDE);
-            add(z,"campus.geojson",SurveyMap.base(r));
+            if(s.imported)add(z,"campus.geojson",SurveyMap.base(r));
+            else add(z,"campus.geojson",new JSONObject().put("type","FeatureCollection").put("features",new JSONArray()).toString());
+            if(s.fence!=null)add(z,"fence.geojson",s.fence.json().toString());
             add(z,"scene.json",s.map.scene().put("axis","east_north_up").toString());
             StringBuilder materials=new StringBuilder("newmtl neutral\nKd 0.74 0.78 0.76\n");
             int number=0;
@@ -60,19 +63,20 @@ final class WorldPack {
             for(References.Item it:index.included){
                 JSONObject j=new JSONObject(it.data.toString());
                 j.remove("thumbnail");j.remove("candidates");j.remove("candidate");j.remove("stableUnderPerturbation");
+                if(s.fence!=null)j.put("fenceAtExport",s.fence.classify(j.optDouble("lon"),j.optDouble("lat"),j.optDouble("accuracy")).name());
                 j.put("path","frames/"+it.id()).put("frameId",it.id()).put("projection",index.frames.get(it.id()).json());
                 z.write((j.toString()+"\n").getBytes(StandardCharsets.UTF_8));
             }
             z.closeEntry();
             z.putNextEntry(new ZipEntry("trajectory.csv"));
-            z.write("session,elapsed_ns,lon,lat,east_m,north_m,accuracy_m\n".getBytes(StandardCharsets.UTF_8));
+            z.write(("session,elapsed_ns,lon,lat,east_m,north_m,accuracy_m"+(s.fence==null?"":",fence_at_export")+"\n").getBytes(StandardCharsets.UTF_8));
             for(File rd:Archive.dirs(r.getParentFile()))for(File take:Archive.takes(rd)){
                 File f=new File(take,"session.json");if(!f.exists()||!Archive.usable(take,Archive.obj(f)))continue;
                 Route.Fix last=null;
                 for(Route.Fix fix:Archive.track(take)){
                     if(!fix.fresh(fix.ns)||last!=null&&(last.ns>=fix.ns||Route.distance(last,fix)>max(8,(fix.ns-last.ns)/1e9*3+max(last.accuracy,fix.accuracy))))continue;
                     Campus.V p=s.map.point(fix.lat,fix.lon);
-                    z.write((take.getName()+","+fix.ns+","+fix.lon+","+fix.lat+","+p.x+","+p.y+","+fix.accuracy+"\n").getBytes(StandardCharsets.UTF_8));
+                    z.write((take.getName()+","+fix.ns+","+fix.lon+","+fix.lat+","+p.x+","+p.y+","+fix.accuracy+(s.fence==null?"":","+s.fence.classify(fix.lon,fix.lat,fix.accuracy))+"\n").getBytes(StandardCharsets.UTF_8));
                     last=fix;
                 }
             }

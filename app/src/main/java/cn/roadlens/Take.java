@@ -58,6 +58,10 @@ final class Take {
             log("orientation","elapsed_ns,type,qx,qy,qz,qw,accuracy,heading_error_deg,back_az_deg,pitch_deg,reference");
             log("camera_frames","callback_ns,frame_no,camera_ns,exposure_ns,iso,focal_mm,focus_diopters,crop,video_stab,optical_stab,physical_camera_id");
             log("marks","elapsed_ns,take_ms,mark");
+            if(FenceFile.path(road).isFile()){
+                Archive.write(new File(dir,"fence_at_capture.geojson"),Archive.read(FenceFile.path(road)));
+                log("fence_samples","elapsed_ns,fix_ns,signed_distance_m,reading,stable,event");
+            }
         }catch(Exception e){close();Movie.active.remove(dir.getName());throw e;}
     }
     void spaceLogs()throws IOException{

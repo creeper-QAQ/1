@@ -35,21 +35,23 @@ done
 timeout 10 adb shell getprop sys.boot_completed | grep -q 1 || { echo "AVD failed to boot"; exit 1; }
 adb shell getprop ro.build.fingerprint
 adb shell input keyevent 82
-timeout 45 adb install -r dist/RoadLens-0.4.0.apk
+timeout 45 adb install -r dist/RoadLens-0.4.1.apk
 timeout 45 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-timeout 45 adb shell am start -W -n cn.roadlens.world/cn.roadlens.MainActivity
+timeout 45 adb shell am start -W -n cn.roadlens.fence/cn.roadlens.MainActivity
 sleep 3
 adb exec-out screencap -p > device-results/home.png
-adb shell am force-stop cn.roadlens.world
-timeout 210 adb shell am instrument -w -r cn.roadlens.world.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/result.txt
-adb exec-out run-as cn.roadlens.world cat cache/world-fixture.zip > device-results/world-fixture.zip || true
-adb exec-out run-as cn.roadlens.world cat cache/world-check.png > device-results/world-check.png || true
+adb shell am force-stop cn.roadlens.fence
+timeout 210 adb shell am instrument -w -r cn.roadlens.fence.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/result.txt
+adb exec-out run-as cn.roadlens.fence cat cache/world-fixture.zip > device-results/world-fixture.zip || true
+adb exec-out run-as cn.roadlens.fence cat cache/fence-screen.png > device-results/fence-screen.png || true
+adb exec-out run-as cn.roadlens.fence cat cache/fence-check.zip > device-results/fence-check.zip || true
+adb exec-out run-as cn.roadlens.fence cat cache/world-check.png > device-results/world-check.png || true
 adb logcat -d -s RoadLensCheck:I RoadLens:I Surfaces:I AndroidRuntime:E | tee device-results/measurements.txt
 grep -q 'OK (.* test' device-results/result.txt
 
 # Only the instrumentation fixture in the disposable AVD. Nothing from a user's device.
 mkdir -p "$RUNNER_TEMP/phone-roundtrip"
-adb exec-out run-as cn.roadlens.world tar -cf - -C cache/studio-fixture . | tar -xf - -C "$RUNNER_TEMP/phone-roundtrip"
+adb exec-out run-as cn.roadlens.fence tar -cf - -C cache/studio-fixture . | tar -xf - -C "$RUNNER_TEMP/phone-roundtrip"
 python3 tools/verify_export.py "$RUNNER_TEMP/phone-roundtrip"
 python3 -m venv "$RUNNER_TEMP/glb-env"
 "$RUNNER_TEMP/glb-env/bin/python" -m pip -q install -r tools/requirements.txt
@@ -66,8 +68,8 @@ bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V 
 grep -q "name='com.google.ar.core'.*versionName='1.49\." device-results/ar-package.txt
 timeout 60 adb install -r "$ar"
 rm -f "$ar"
-timeout 75 adb shell am instrument -w -r -e requireAr149 true -e class 'cn.roadlens.SpaceFlowTest#serviceInspectorIsReadOnlyAndRetryable' cn.roadlens.world.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/ar-result.txt
+timeout 75 adb shell am instrument -w -r -e requireAr149 true -e class 'cn.roadlens.SpaceFlowTest#serviceInspectorIsReadOnlyAndRetryable' cn.roadlens.fence.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/ar-result.txt
 adb logcat -d -s RoadLensCheck:I | grep 'AR inspector' | tee device-results/ar-measurements.txt
 grep -q 'OK (1 test)' device-results/ar-result.txt
 grep -q 'SUPPORTED_INSTALLED' device-results/ar-measurements.txt
-adb exec-out run-as cn.roadlens.world cat cache/ar-check.png > device-results/ar-check.png || true
+adb exec-out run-as cn.roadlens.fence cat cache/ar-check.png > device-results/ar-check.png || true

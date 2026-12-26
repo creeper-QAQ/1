@@ -17,7 +17,7 @@ final class WorldStudio {
     void create(){
         LinearLayout box=a.form();
         EditText title=u.field(box,"场地名称","街区 "+Archive.date(System.currentTimeMillis()));
-        u.info(box,"支持卫星俯视图和 WGS84 GeoJSON，原图只保存在应用内。");
+        u.info(box,"可以直接在地图上画围栏，或导入卫星俯视图、WGS84 GeoJSON。");
         a.dialog("新建实景项目",box,"开始建图",()->{
             String name=a.input(title);
             File project=Archive.create(a.root,"project",name);
@@ -27,9 +27,13 @@ final class WorldStudio {
         });
     }
     void page(){
-        a.beginPage("road","实景建档    /    "+(a.survey.imported?"场景总览":"建立底图"),a.settings.optString("name"));
+        a.beginPage("road","实景建档    /    "+(a.survey.ready()?"场景总览":"建立底图"),a.settings.optString("name"));
         LinearLayout root=a.body;
-        if(!a.survey.imported){
+        if(!a.survey.ready()){
+            LinearLayout online=u.card(root);online.setBackground(u.box(INK,18));
+            u.add(online,u.txt("在地图上划定采集范围",20,WHITE,true),1);
+            u.add(online,u.txt("选街道或影像底图，轻点圈选。也可只用手机定位画圆。",14,0xffbde2d9,false),7);
+            u.add(online,u.button("在线地图与电子围栏",LIME,INK,a::editFence),13);
             LinearLayout p=u.card(root);
             boolean saved=new File(SurveyMap.base(a.road).getParentFile(),"satellite.png").exists();
             u.title(p,"从卫星图建立街区");
@@ -45,14 +49,25 @@ final class WorldStudio {
         WorldIndex idx=a.world;
         SurveyMap s=a.survey;Campus m=s.map;
         if(!a.note.isEmpty()){u.info(root,a.note);a.note="";}
-        u.info(root,"立面　"+idx.unknown+" 待拍　 /　"+idx.waiting+" 有候选　 /　"+idx.confirmed+" 已确认");
+        if(s.fence!=null)u.info(root,s.fence.name+" · "+s.fence.stats());
+        if(!m.walls.isEmpty())u.info(root,"立面　"+idx.unknown+" 待拍　 /　"+idx.waiting+" 有候选　 /　"+idx.confirmed+" 已确认");
+        else u.info(root,"已可实拍。编辑围栏时可补画建筑和步道。");
         WorldView panel=new WorldView(a,s,idx);
         LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,u.dp(269));size.topMargin=u.dp(10);root.addView(panel,size);
         a.row(root,u.light("向左转",()->{panel.angle-=Math.PI/6;panel.invalidate();}),u.light("全景",panel::reset),
             u.light("向右转",()->{panel.angle+=Math.PI/6;panel.invalidate();}));
-        u.info(root,"灰色待拍，橙色有候选，绿色有确认图。蓝点为轨迹，黄线为计划。双指缩放，点墙查图。");
+        u.info(root,(s.fence==null?"":"青色边线为围栏。")+"蓝点为轨迹，黄线为计划。"+(m.walls.isEmpty()?"":"灰墙待拍，橙色有候选，绿色有确认图。"));
+        a.row(root,u.light(s.fence==null?"在线地图与电子围栏":"修改围栏 · 补画道路和建筑",a::editFence));
+        if(s.fence!=null)u.info(root,s.fenceInfo());
         a.row(root,u.primary("开始实拍",()->a.capture(null,null)),u.light("规划路线",a::mapPage));
         a.row(root,u.light("实拍图库  "+a.refs.size(),()->gallery("")),u.primary("导出 AI 包",this::export));
+        if(!s.imported){
+            LinearLayout add=u.card(root);u.title(add,"补充底图");
+            a.row(add,u.light("导入卫星图",()->a.startActivityForResult(new Intent(a,AtlasActivity.class)
+                .putExtra("road",a.road.getAbsolutePath()),MainActivity.ATLAS)),
+                u.light("导入 GeoJSON",()->a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),MainActivity.MAP)));
+        }
         LinearLayout box=u.card(root);
         u.title(box,"按对象查漏");
         ArrayList<String> ids=new ArrayList<>(),labels=new ArrayList<>();
@@ -60,6 +75,7 @@ final class WorldStudio {
             if(t.kind.equals("ground")&&t.candidates.isEmpty())continue;
             ids.add(t.id);labels.add(t.name+"  ·  "+t.id);
         }
+        if(ids.isEmpty())box.setVisibility(View.GONE);
         if(!ids.isEmpty()){
             Spinner objects=a.picker(box,"选立面、场地或路段",labels.toArray(new String[0]),ids.indexOf(a.selection));
             TextView desc=u.info(box,"");
@@ -100,7 +116,7 @@ final class WorldStudio {
         });
     }
     void export(){
-        a.confirm("导出实景资料包","包含粗模 OBJ、照片、GPS 轨迹、相机方向和待核验清单。已排除的照片、卫星原图和原始视频不打包。分享前请核对隐私。",()->
+        a.confirm("导出实景资料包","包含粗模 OBJ、照片、GPS 轨迹、围栏和相机方向。越界素材也会保留。已排除的照片、卫星原图和原始视频不打包。分享前请核对隐私。",()->
             a.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"RoadLens-"+a.road.getName()+".zip"),MainActivity.PACK));
     }

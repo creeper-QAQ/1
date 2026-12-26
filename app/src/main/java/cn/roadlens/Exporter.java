@@ -29,6 +29,7 @@ final class Exporter {
         if(data){
             include(new File(road.getParentFile().getParentFile(),"project.json"),"project.json");
             include(SurveyMap.base(road),"campus.geojson");
+            include(FenceFile.path(road),"fence.geojson");
             include(SurveyMap.heights(road),"heights.json");
             collect(road,"roads/"+road.getName(),movies,photos);
         }else{

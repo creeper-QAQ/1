@@ -19,7 +19,7 @@ import java.util.concurrent.*;
 import static cn.roadlens.Ui.*;
 
 public final class MainActivity extends ComponentActivity {
-    static final int RECORD=41,TREE=42,ONE=43,PERMS=44,MAP=45,AR_CHECK=46,ATLAS=47,PACK=48;
+    static final int RECORD=41,TREE=42,ONE=43,PERMS=44,MAP=45,AR_CHECK=46,ATLAS=47,PACK=48,FENCE=49;
     WorldIndex world;
     String selection="";
     boolean worldMode(){return settings!=null&&settings.optBoolean("world");}
@@ -124,10 +124,10 @@ public final class MainActivity extends ComponentActivity {
     }
     void home(){
         road=null;review=null;c=null;settings=null;selection="";world=null;refs=new ArrayList<>();survey=null;
-        beginPage("home","沿途   /   0.4.0   本地工作区","空间采集");
+        beginPage("home","沿途   /   0.4.1   本地工作区","空间采集");
         LinearLayout studio=u.card(body);studio.setBackground(u.box(INK,20));
         u.add(studio,u.txt("街区实景建档",23,WHITE,true),2);
-        u.add(studio,u.txt("卫星图建模　·　实拍定位　·　按面查漏",14,0xffbcded6,false),6);
+        u.add(studio,u.txt("在线地图　·　电子围栏　·　实拍建模",14,0xffbcded6,false),6);
         u.add(studio,u.button("＋ 新建实景项目",LIME,INK,()->new WorldStudio(this).create()),16);
         u.add(studio,u.txt("手机本地处理，可导出三维粗模和 AI 参考包",12,0xffc0ded7,false),10);
         row(body,u.primary("＋ 路线项目",()->name(null,"project",root)),u.light(query.isEmpty()?"搜索":"清除筛选",()->{
@@ -152,7 +152,7 @@ public final class MainActivity extends ComponentActivity {
                 for(File rd:chosen){
                     JSONObject cfg=Archive.road(rd);
                     File tasks=new File(rd,"reshoot_tasks.json");
-                    String status=district?(SurveyMap.base(rd).exists()?"三维街区":"继续建图"):space?"打开空间":tasks.exists()?"待处理 "+Archive.obj(tasks).getJSONArray("open").length():"进入分析";
+                    String status=district?(SurveyMap.base(rd).exists()||FenceFile.path(rd).exists()?"实景建档":"继续建图"):space?"打开空间":tasks.exists()?"待处理 "+Archive.obj(tasks).getJSONArray("open").length():"进入分析";
                     Button b=u.button(cfg.optString("name")+"   ›\n"+Archive.takes(rd).length+" 段录像  ·  "+status,PALE,INK,()->{road=rd;load("road");});
                     b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setPadding(u.dp(13),u.dp(11),u.dp(13),u.dp(11));u.add(card,b,9);
                 }
@@ -280,7 +280,7 @@ public final class MainActivity extends ComponentActivity {
         Movie.recover(road);settings=Archive.road(road);waived=Archive.waivers(settings);
         review=Archive.review(road,true);c=review.c;
         survey=SurveyMap.open(road,c);survey.save();refs=References.list(road);
-        world=worldMode()&&survey.imported?new WorldIndex(survey.map,refs):null;
+        world=worldMode()&&survey.ready()?new WorldIndex(survey.map,refs):null;
     }
     void show(String where){
         switch(where){case "map":mapPage();break;case "refs":gallery();break;case "tasks":tasks();break;case "matrix":matrix();break;case "takes":takes();break;
@@ -432,21 +432,26 @@ public final class MainActivity extends ComponentActivity {
           .putExtra("panel",2*p.seq+(p.left?0:1)).putExtra("band",row);
         openRoute(i);
     }
+    void editFence(){
+        startActivityForResult(new Intent(this,FenceActivity.class).putExtra("road",road.getAbsolutePath()),FENCE);
+    }
     void mapPage(){
-        beginPage("map","离线底图  /  北向上","地图与路线");
+        beginPage("map","项目底图  /  北向上","地图与路线");
+        row(body,u.light(survey.fence==null?"在线地图与电子围栏":"修改围栏 · "+survey.fence.stats(),this::editFence));
         Campus m=survey.map;
         if(!survey.imported){
             u.info(body,"导入 WGS84 GeoJSON。可步行线共用路口顶点，建筑用带唯一 id 的闭合多边形。只含目标道路和建筑，4 MB 以内。一个项目固定一份底图。");
             row(body,u.primary("选择 GeoJSON 文件",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
               .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),MAP)));
         }
-        u.info(body,(survey.imported?"已绑定底图":"首遍轨迹")+" · "+m.roads.size()+" 路段　"+m.walls.size()+" 立面　"+m.assets.length()+" 设施"+(m.skipped>0?"　略过 "+m.skipped+" 项":""));
+        u.info(body,(survey.imported?"已绑定底图":survey.fence!=null?"围栏项目":"首遍轨迹")+" · "+m.roads.size()+" 路段　"+m.walls.size()+" 立面　"+m.assets.length()+" 设施"+(m.skipped>0?"　略过 "+m.skipped+" 项":""));
         CampusMap map=new CampusMap(this,false);map.set(survey);
         LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,u.dp(304));size.topMargin=u.dp(10);body.addView(map,size);
         TextView status=u.txt("",16,GREEN,true),steps=u.txt("",14,DIM,false);
         Runnable update=()->{
             map.invalidate();
             status.setText((survey.fill?"补拍":"首次")+" · "+survey.plan.summary()+(survey.unmatched>0?"\n"+survey.unmatched+" 面未自动规划，可单选立面":""));
+            if(survey.fence!=null)status.append("\n"+survey.fenceInfo());
             steps.setText(survey.steps());
             if(!survey.target.isEmpty()&&survey.unmatched>0)status.setText("没有找到能看见所选立面的步道，请核对地图或另选目标");
         };
@@ -496,6 +501,7 @@ public final class MainActivity extends ComponentActivity {
             u.add(box,u.txt(status,16,INK,true),9);
             u.info(box,takeName(item.take)+" · 约 "+j.optLong("take_ms")/1000.0+" 秒　"+j.optInt("width")+" × "+j.optInt("height")+
                 (j.optString("issue").isEmpty()?"":"\n"+j.optString("issue")));
+            if(survey.fence!=null)u.info(box,"按当前围栏 · "+survey.fence.classify(j.optDouble("lon"),j.optDouble("lat"),j.optDouble("accuracy")).text);
             row(box,u.primary("查看与归档",()->reviewPhoto(item)),u.light("回看原片",()->play(item.take,j.optLong("take_ms"))));
             if(world!=null&&"confirmed".equals(j.optString("state"))&&survey.map.byId.containsKey(j.optString("face")))
                 u.add(box,u.light(j.has("wallQuadUV")?"重新校正或移除贴图":"点四角贴到这面墙",()->FacadePhoto.open(this,item)),7);
@@ -742,7 +748,7 @@ public final class MainActivity extends ComponentActivity {
     }
     @Override protected void onActivityResult(int request,int result,Intent intent){
         super.onActivityResult(request,result,intent);
-        if(request==ATLAS){if(road!=null)load("road");return;}
+        if(request==ATLAS||request==FENCE){if(road!=null)load("road");return;}
         if(request==AR_CHECK){if(result==RESULT_OK)startFree(true);return;}
         if(request==RECORD){
             if(result==RESULT_FIRST_USER&&road!=null){launchFree(false);return;}

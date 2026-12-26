@@ -12,6 +12,31 @@ final class SurveyMap {
     final Campus map;
     final File road;
     final boolean imported;
+    Fence fence;
+    final ArrayList<Campus.V> border=new ArrayList<>();
+    Set<Campus.Edge> allowed;
+    boolean ready(){return imported||fence!=null;}
+    String fenceInfo(){
+        if(fence==null)return "";
+        if(allowed==null)return fence.name+" · 进出提醒";
+        if(map.roads.isEmpty())return fence.name+" · 尚无步道";
+        if(allowed.isEmpty())return "围栏内没有完整路段，建议补画步道";
+        return "围栏内可规划 "+allowed.size()+" / "+map.roads.size()+" 段"+
+            (plan!=null&&!plan.via.isEmpty()&&plan.via.get(0).i!=start?" · 起点已移至围栏内":"");
+    }
+    void boundary(Fence f)throws Exception{
+        fence=f;allowed=null;border.clear();if(f==null)return;
+        for(double[] p:f.ring){
+            if(!map.anchored){map.lon=p[0];map.lat=p[1];map.anchored=true;}
+            Campus.V pt=map.point(p[1],p[0]);border.add(pt);
+            map.minX=min(map.minX,pt.x);map.maxX=max(map.maxX,pt.x);
+            map.minY=min(map.minY,pt.y);map.maxY=max(map.maxY,pt.y);
+        }
+        if(f.restrict){
+            allowed=new HashSet<>();
+            for(Campus.Edge e:map.roads)if(f.allows(map,e))allowed.add(e);
+        }
+    }
     final Set<String> confirmed=new HashSet<>();
     final Map<Campus.Edge,LinkedHashSet<String>> tasks=new HashMap<>();
     final ArrayList<Campus.V> trace=new ArrayList<>();
@@ -32,7 +57,7 @@ final class SurveyMap {
         while((n=stream.read(buf))!=-1){if(out.size()+n>4*1024*1024)throw new IOException("地图请拆分到 4 MB 内");out.write(buf,0,n);}
         String data=new String(out.toByteArray(),StandardCharsets.UTF_8).trim();
         if(data.startsWith("\ufeff"))data=data.substring(1);
-        Campus.parse(new JSONObject(data));
+        FenceFile.check(Campus.parse(new JSONObject(data)),FenceFile.load(road));
         Archive.write(base(road),data);
         File f=new File(road,"itinerary.json");
         if(f.exists())Archive.write(f,"{}");
@@ -67,6 +92,7 @@ final class SurveyMap {
             m.line(line,"reference","首遍轨迹",new JSONObject());
         }
         SurveyMap data=new SurveyMap(road,m,imported);
+        data.boundary(FenceFile.load(road));
         try{data.corridor=Corridor.read(road,m);}catch(Exception e){data.corridorWarning="虚拟墙路径变化，请重划";}
         File settings=new File(road,"itinerary.json");
         JSONObject cfg=settings.isFile()?Archive.obj(settings):new JSONObject();
@@ -130,6 +156,7 @@ final class SurveyMap {
         double best=Double.POSITIVE_INFINITY;Campus.Edge choice=null;
         double x=(w.a.x+w.b.x)/2,y=(w.a.y+w.b.y)/2;
         for(Campus.Edge e:map.roads){
+            if(allowed!=null&&!allowed.contains(e))continue;
             double a=(e.a.x+e.b.x)/2,b=(e.a.y+e.b.y)/2,d=hypot(a-x,b-y);
             if(d<4||d>110)continue;
             double az=Route.angle(x-a,y-b);
@@ -149,7 +176,7 @@ final class SurveyMap {
             Campus.Edge e=vantage(w);
             if(e!=null){e.missing=true;if(only!=null)only.add(e);}else unmatched++;
         }
-        plan=map.plan(start,fill,only);
+        plan=map.plan(start,fill,only,allowed);
     }
     void save()throws Exception{
         JSONArray stops=new JSONArray();
@@ -159,6 +186,7 @@ final class SurveyMap {
                 .put("directionTasks",new JSONArray(tasks.getOrDefault(e,new LinkedHashSet<>()))));
         }
         Archive.save(new File(road,"itinerary.json"),new JSONObject().put("start",start).put("fill",fill)
+            .put("fenceRestricted",allowed!=null).put("eligibleSegments",allowed==null?map.roads.size():allowed.size())
             .put("target",target).put("takeCount",Archive.takes(road).length).put("unreachable",plan.unreachable).put("steps",stops).put("metres",plan.metres));
         Archive.save(new File(road,"virtual_walls.json"),corridor==null?new JSONObject().put("enabled",false):corridor.json());
         if(map.anchored)Archive.save(new File(road,"scene.json"),map.scene().put("confirmedReferenceFaces",new JSONArray(confirmed))

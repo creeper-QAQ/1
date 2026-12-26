@@ -88,6 +88,11 @@ final class WorldView extends View {
         c.save();c.clipRect(4*dp,4*dp,w-4*dp,h-4*dp);panels.clear();
         cs=cos(angle);sn=sin(angle);double sx=max(10,m.maxX-m.minX),sy=max(10,m.maxY-m.minY);
         scale=zoom*min((w-32*dp)/(sx*abs(cs)+sy*abs(sn)),(h-38*dp)/((sx*abs(sn)+sy*abs(cs))*.59+maxH*.8074));
+        if(!survey.border.isEmpty()){
+            Path ring=new Path();boolean begin=true;
+            for(Campus.V v:survey.border){if(begin){ring.moveTo(x(v),y(v,0));begin=false;}else ring.lineTo(x(v),y(v,0));}
+            poly(c,ring,0x1855f0d9,0xff55f0d9,2);
+        }
         for(Campus.Area a:m.areas){
             Path p=new Path();for(Campus.V v:a.ring)if(v==a.ring.get(0))p.moveTo(x(v),y(v,0));else p.lineTo(x(v),y(v,0));
             String id="area/"+a.id;poly(c,p,tint(id),id.equals(selected)?Color.WHITE:0xff85bda7,1.2f);panels.add(new Panel(id,p));

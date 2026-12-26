@@ -97,6 +97,12 @@ final class CampusMap extends View {
         if(data.corridor!=null)for(Corridor.Panel panel:data.corridor.panels){
             line(c,panel.a,panel.b,panel.weak()<0?0xff66ffae:panel.left?0xffffac85:0xffbdadff,mini?1.4f:2.8f);
         }
+        if(!data.border.isEmpty()){
+            path.reset();boolean first=true;
+            for(Campus.V v:data.border){if(first){path.moveTo(x(v),y(v));first=false;}else path.lineTo(x(v),y(v));}path.close();
+            p.setColor(0x1655f0d9);c.drawPath(path,p);p.setStyle(Paint.Style.STROKE);p.setColor(0xff55f0d9);p.setStrokeWidth(2*d);
+            c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
+        }
         if(!data.trace.isEmpty()){
             p.setColor(0xff8be0fa);
             int stride=1+data.trace.size()/2000;

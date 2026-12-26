@@ -222,11 +222,20 @@ final class Campus {
     }
     // Greedy edge service. Travel to the nearest unfinished edge only via the graph.
     Plan plan(int from,boolean fill){return plan(from,fill,null);}
-    Plan plan(int from,boolean fill,Set<Edge> only){
+    Plan plan(int from,boolean fill,Set<Edge> only){return plan(from,fill,only,null);}
+    Plan plan(int from,boolean fill,Set<Edge> only,Set<Edge> allowed){
         Plan p=new Plan();if(roads.isEmpty())return p;
         V start=from>=0&&from<nodes.size()&&!nodes.get(from).edges.isEmpty()?nodes.get(from):roads.get(0).a;
+        if(allowed!=null){
+            if(allowed.isEmpty())return p;
+            V target=start;double shortest=Double.POSITIVE_INFINITY;
+            for(Edge e:roads)if(allowed.contains(e)){
+                if(e.a.dist(target)<shortest){start=e.a;shortest=e.a.dist(target);}
+                if(e.b.dist(target)<shortest){start=e.b;shortest=e.b.dist(target);}
+            }
+        }
         p.via.add(start);
-        HashSet<Edge> todo=new HashSet<>();for(Edge e:roads)if(only==null?(!fill||e.needed()):only.contains(e))todo.add(e);
+        HashSet<Edge> todo=new HashSet<>();for(Edge e:roads)if((allowed==null||allowed.contains(e))&&(only==null?(!fill||e.needed()):only.contains(e)))todo.add(e);
         while(!todo.isEmpty()){
             V here=p.via.get(p.via.size()-1);
             Edge next=null;
@@ -239,6 +248,7 @@ final class Campus {
                 while(!q.isEmpty()&&goal==null){
                     double[] x=q.remove();V v=nodes.get((int)x[1]);if(x[0]>dist[v.i])continue;
                     for(Edge e:v.edges){
+                        if(allowed!=null&&!allowed.contains(e))continue;
                         if(todo.contains(e)){next=e;goal=v;break;}
                         V b=e.other(v);double d=x[0]+e.len;
                         if(d<dist[b.i]){dist[b.i]=d;prev[b.i]=e;q.add(new double[]{d,b.i});}

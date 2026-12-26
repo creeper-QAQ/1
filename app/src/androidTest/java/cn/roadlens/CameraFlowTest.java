@@ -85,6 +85,7 @@ public class CameraFlowTest {
         File road=Archive.create(new File(project,"roads"),"road","World");
         Archive.save(new File(road,"road.json"),Archive.road(road).put("world",true));
         SurveyMap.install(road,new ByteArrayInputStream(fixture().getBytes("UTF-8")));
+        FenceFile.save(road,new Fence(Fence.circle(0,0,100),"test",true),Collections.emptyList());
         SurveyMap map=SurveyMap.open(road,Archive.review(road,true).c);
         map.target="A/F1";map.fill=true;map.compute();map.save();
         Intent intent=new Intent(ctx,CaptureActivity.class).putExtra("road",road.getAbsolutePath()).putExtra("world",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -97,7 +98,11 @@ public class CameraFlowTest {
             }
         }
         int frames=0;
-        for(File dir:Archive.takes(road))frames+=References.extract(dir,map.map);
+        for(File dir:Archive.takes(road)){
+            assertTrue(new File(dir,"fence_at_capture.geojson").isFile());
+            assertTrue(Archive.read(new File(dir,"fence_samples.csv")).startsWith("elapsed_ns,"));
+            frames+=References.extract(dir,map.map);
+        }
         WorldIndex idx=new WorldIndex(map.map,References.list(road));
         assertEquals(0,idx.projected);assertEquals(0,idx.located);assertEquals(0,idx.confirmed);
         assertEquals(1,Archive.review(road,true).activeTakes);
