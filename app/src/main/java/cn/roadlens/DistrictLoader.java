@@ -13,7 +13,18 @@ final class DistrictLoader {
     interface Data extends Relief.Tiles {JSONObject ways(Fence fence)throws Exception;}
     static final int MAX=6*1024*1024;
     static class Online implements Data {
+        static final String[] HOSTS={"overpass.private.coffee","overpass-api.de"};
+        final int primary;
+        final boolean allowSecondary;
+        String used="";
         volatile boolean cancelled;
+        Online(){this(0,true);}
+        Online(int primary,boolean allowSecondary){
+            this.primary=primary==1?1:0;this.allowSecondary=allowSecondary;
+        }
+        static final class Offline extends IOException {
+            Offline(){super("服务暂时不可用");}
+        }
         volatile HttpsURLConnection running;
         final long deadline=android.os.SystemClock.elapsedRealtime()+58000;
         void cancel(){
@@ -36,14 +47,26 @@ final class DistrictLoader {
                     try(OutputStream out=c.getOutputStream()){out.write(data);}
                 }
                 int code=c.getResponseCode();
+                if(code==502||code==503||code==504)throw new Offline();
                 if(code!=200)throw new IOException(code==429?"请求频繁，请稍后再试":"服务响应 "+code);
                 if(c.getContentLength()>limit)throw new IOException("数据过大，请缩小范围");
                 try(InputStream in=c.getInputStream()){return read(in,limit);}
             }finally{running=null;c.disconnect();}
         }
         @Override public JSONObject ways(Fence f)throws Exception{
-            byte[] data=get("https://overpass-api.de/api/interpreter",District.query(f),MAX);
-            return new JSONObject(new String(data,StandardCharsets.UTF_8));
+            String query=District.query(f);
+            for(int i=0;i<2;i++){
+                if(cancelled)throw new IOException("已取消");
+                String host=HOSTS[i==0?primary:1-primary];
+                try{
+                    byte[] data=get("https://"+host+"/api/interpreter",query,MAX);
+                    JSONObject out=new JSONObject(new String(data,StandardCharsets.UTF_8));
+                    used=host;return out;
+                }catch(UnknownHostException|SocketException|SocketTimeoutException|Offline e){
+                    if(i>0||!allowSecondary||cancelled)throw e;
+                }
+            }
+            throw new Offline();
         }
         @Override public int[] load(int z,int x,int y)throws Exception{
             byte[] data=get("https://elevation-tiles-prod.s3.amazonaws.com/terrarium/"+z+"/"+x+"/"+y+".png",null,524288);
@@ -83,7 +106,13 @@ final class DistrictLoader {
         if(ways){
             progress.accept("读取道路、建筑和场地");
             try{
-                result.addOsm(source.ways(f));result.validate();
+                result.addOsm(source.ways(f));
+                if(source instanceof Online){
+                    Online web=(Online)source;
+                    if(result.changed())result.base.put("osmService",web.used);
+                    if(!web.used.equals(Online.HOSTS[web.primary]))result.warnings.add("已改用备用服务 "+web.used);
+                }
+                result.validate();
             }catch(Exception e){
                 result=new District(f,current);
                 result.warnings.add("路网与建筑未加入 · "+issue(e));

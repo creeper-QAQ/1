@@ -168,6 +168,28 @@ public class DistrictFlowTest {
         MapRestore old=MapRestore.parse(new ByteArrayInputStream(legacy.toByteArray()));
         assertNull(old.geometry);assertEquals("范围",old.fence.name);
     }
+    @Test public void endpointFallbackIsLimitedAndOptional()throws Exception{
+        class Fake extends DistrictLoader.Online {
+            int count;
+            boolean refused;
+            Fake(boolean allow){super(0,allow);}
+            @Override byte[] get(String url,String post,int limit)throws Exception{
+                count++;
+                if(refused)throw new IOException("请求频繁");
+                if(count==1)throw new java.net.UnknownHostException();
+                assertTrue(url.startsWith("https://overpass-api.de/"));
+                return "{\"elements\":[]}".getBytes("UTF-8");
+            }
+        }
+        Fake no=new Fake(false);
+        try{no.ways(fence);fail("consent");}catch(java.net.UnknownHostException expected){}
+        assertEquals(1,no.count);
+        Fake blocked=new Fake(true);blocked.refused=true;
+        try{blocked.ways(fence);fail("throttle");}catch(IOException expected){}
+        assertEquals(1,blocked.count);
+        Fake available=new Fake(true);available.ways(fence);assertEquals(2,available.count);
+        assertEquals("overpass-api.de",available.used);
+    }
     @Test public void optionalPublicExample()throws Exception{
 
         // Fixed example in the Overpass manual, never a device fix or a user project.
@@ -177,7 +199,7 @@ public class DistrictFlowTest {
         assertTrue(q.contains("[out:json]"));assertTrue(q.endsWith("out geom;"));assertFalse(q.contains(sample.name));
         if(!"yes".equals(InstrumentationRegistry.getArguments().getString("testPublicArea")))return;
         District d=DistrictLoader.fetch(sample,null,new DistrictLoader.Online(),true,true,x->{});
-        String result="ways="+d.roads+" buildings="+d.buildings+" areas="+d.areas+" dem="+(d.terrain!=null)+" "+d.summary();
+        String result="host="+d.base.optString("osmService")+" ways="+d.roads+" buildings="+d.buildings+" areas="+d.areas+" dem="+(d.terrain!=null)+" "+d.summary();
         Archive.write(new File(ctx.getCacheDir(),"public-test.txt"),result);
         Log.i("RoadLensCheck","public sample "+result);
         assertTrue(result,d.roads>0&&d.buildings>0&&d.terrain!=null);
