@@ -1,10 +1,24 @@
 # 沿途 RoadLens 开发交接
 
-2026-12-27 更新。当前试拍版为 **0.4.1 地图与电子围栏**，接续开发请从 [work/geofence-041](https://github.com/creeper-QAQ/1/tree/work/geofence-041) 最新提交开始。[应用提交 01825ff](https://github.com/creeper-QAQ/1/commit/01825ff7b70cc0f417ebd02bc0cff71c23492e13) 基于 [0.4.0 的交接提交 c3edbda](https://github.com/creeper-QAQ/1/commit/c3edbdadd9ff0274a874040b29576d5ce3b9b6e5)。后续只更新文档和 ZIP 校验脚本。默认分支 main 的应用仍为 0.3.5，0.4.0 保留在 work/world-040。接手时先核对远端分支头、工作区和未提交修改。
+2026-12-27 更新。当前试拍版为 **0.5.0 围栏街区与高程**。开发请从 [work/terrain-050](https://github.com/creeper-QAQ/1/tree/work/terrain-050) 最新提交接续，先核对分支头、工作区与未提交内容。默认分支 main 仍保留旧应用，仅同步本交接文档。旧版 0.4.1 见 work/geofence-041。以下方对应历史提交为准，不用旧 ZIP 覆盖新分支。
 
-[圈选指南](https://github.com/creeper-QAQ/1/blob/work/geofence-041/docs/FENCE.md) · [三维街区](https://github.com/creeper-QAQ/1/blob/work/geofence-041/docs/WORLD.md) · [测试报告](https://github.com/creeper-QAQ/1/blob/work/geofence-041/docs/TEST_REPORT.md) · [已知问题](https://github.com/creeper-QAQ/1/blob/work/geofence-041/docs/KNOWN_ISSUES.md)
+[首次使用和数据约定](https://github.com/creeper-QAQ/1/blob/work/terrain-050/docs/TERRAIN.md) · [测试报告](https://github.com/creeper-QAQ/1/blob/work/terrain-050/docs/TEST_REPORT.md) · [已知问题](https://github.com/creeper-QAQ/1/blob/work/terrain-050/docs/KNOWN_ISSUES.md) · [外场验收](https://github.com/creeper-QAQ/1/blob/work/terrain-050/docs/FIELD_TEST.md)
 
-[RoadLens-0.4.1.apk](https://github.com/creeper-QAQ/1/actions/runs/51979265997/artifacts/17923104717) · [签名和单元测试](https://github.com/creeper-QAQ/1/actions/runs/51979265997/artifacts/17924076813) · [模拟器记录与测试包](https://github.com/creeper-QAQ/1/actions/runs/51979265997/artifacts/17924372801) · [完整构建](https://github.com/creeper-QAQ/1/actions/runs/51979265997)
+[RoadLens-0.5.0.apk](https://github.com/creeper-QAQ/1/actions/runs/52046619917/artifacts/17951110629) · [签名和单元测试](https://github.com/creeper-QAQ/1/actions/runs/52046619917/artifacts/17951145186) · [模拟器记录与样例](https://github.com/creeper-QAQ/1/actions/runs/52046619917/artifacts/17950807671) · [完整构建](https://github.com/creeper-QAQ/1/actions/runs/52046619917)
+
+## 0.5.0 需求和交付
+
+- 原始意图是圈定手机要采集的街区，先得到有空间位置的街区粗模，再用 GPS、拍摄姿态和稳定画面关联楼体、立面和地面，安排补拍并输出 AI 可追溯的参考包。最新反馈是旧版道路和建筑仍要手绘、取景地图没有楼体与坡势。
+- 从 [0.4.1 交接 18d65a9](https://github.com/creeper-QAQ/1/commit/18d65a98aa7c996ac95ccfe8ae5a95772b912800) 分支开发。[399a9e2](https://github.com/creeper-QAQ/1/commit/399a9e272995b7a8ad5dca1a1595723481c06ac1) 加入范围查询、路网裁切、地形、相机和小地图、卫星图候选及网格导出。[7c9fc22](https://github.com/creeper-QAQ/1/commit/7c9fc2219acd2fe76d285082ea58118c6a8078b4) 增加旧版地图恢复、连通路网优先和导出高度测试。[安装包提交 b2c5eb7](https://github.com/creeper-QAQ/1/commit/b2c5eb7c3c3d1e467d09a7fe883722b9e66457c6) 增加路网服务选择、可选的连接故障切换与相应测试。后续仅文档与电脑校验工具，无未提交的应用改动。
+- 圈选地图用显示瓦片。District 与 DistrictLoader 在用户发起后向 Overpass 读取原始 OSM way。Relief 解析 Mapzen Terrarium 高程。BuildPanel 先给预览再落盘。两个数据源独立失败，缺图提示补充，未测高的建筑标明来源。公开实例仅供个人按需小范围试用。后续大量部署须另选数据服务。
+- WorldView 和 CampusMap 通过 ReliefPainter 显示地形。WorldLens 根据地面加 1.55 米估计相机中心，和 Campus 共用地面与墙体命中逻辑。WorldPack 包含地形网格。MapRestore 能恢复本应用 AI 包中的底图、围栏、楼高校正与高程。保留旧应用、原片、编号、原始轨迹和照片记录，地图恢复不迁移这些拍摄数据。
+- JDK 17、Gradle 8.9、Android SDK 35。独立调试包 cn.roadlens.terrain，版本码 12。不要在公开仓库放真实采集、定位、图商密钥或签名凭据。构建制品可能过期。应用代码和自动化测试留在工作分支。
+- 82 项 JVM 测试、22 项安卓模拟器测试及独立 AR 服务检查通过。联网测试与设备回读详见报告。公开示例与合成夹具不能证明目标街道覆盖。天地图授权、目标网络和 Android 16 ARM 真机未验。
+- 后续重点是目标区域数据完整性、手绘与导入对象的重叠、复杂院落和立交、相机方向偏差、采集时温度与存储。先在一个路口验收圈选、生成、地形和立面命中，再扩大范围。高程网格不负责还原台阶，未实现照片自动精细重建和生成式补全。旧版 ARCore 兼容故障见历史记录。
+
+---
+
+以下是历史版本交接，接续时以最上方记录为准。
 
 ## 0.4.1 交付与后续验收
 

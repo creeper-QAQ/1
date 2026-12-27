@@ -1,8 +1,14 @@
 # 导出与复核
 
+## 高程与恢复
+
+新版 AI 包新增 SOURCES.txt、scene.json 的 terrain 和墙面起止与屋顶高度、道路端点高度。带地形时 scene.obj 含按同一网格对角线划分的三角面，trajectory.csv 也提供 ground_z_m 与 camera_z_m。单位与局部坐标说明见[地形说明](TERRAIN.md)。定位点落在网格外时，高度沿用边界值。原始数据里 campus.geojson 的 roadlensTerrain 为网格本体。
+
+空白项目可从本应用导出的 AI 包读取底图、围栏、地形和楼高校正。只解析固定名称的包头条目，不展开其他文件。不会从 ZIP 还原原片、参考照片、轨迹和覆盖进度。
+
 ## 电子围栏
 
-项目开启围栏时，0.4.1 随结构化导出写入 fence.geojson。原始录像目录保存 fence_at_capture.geojson 和 fence_samples.csv。AI 包按导出时围栏对照片和可信定位分别写入 fenceAtExport、fence_at_export。地图瓦片和服务密钥不会入包。见[字段约定](FENCE.md)。电脑校验工具兼容无围栏的 0.4.0 ZIP，手机没有 ZIP 恢复入口。
+项目开启围栏时，0.4.1 随结构化导出写入 fence.geojson。原始录像目录保存 fence_at_capture.geojson 和 fence_samples.csv。AI 包按导出时围栏对照片和可信定位分别写入 fenceAtExport、fence_at_export。地图瓦片和服务密钥不会入包。见[字段约定](FENCE.md)。电脑校验工具兼容无围栏的 0.4.0 ZIP。
 
 ## 街区导出
 

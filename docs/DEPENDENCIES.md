@@ -20,3 +20,9 @@
 应用带有 [AndroidX 声明](../app/src/main/assets/NOTICE.txt) 与 [Apache-2.0 文本](../app/src/main/assets/Apache-2.0.txt)。列出的是直接依赖，完整解析树可运行 `gradlew.bat :app:dependencies --configuration debugRuntimeClasspath`。工具链和第三方依赖各自保留其原有许可。
 
 未复制 OpenCamera Sensors、MARS Logger、OpenVINS 的源码到应用。OpenCV 使用 Maven 上游二进制包。上游编译基线在独立 runner 内运行。此目录的第三方声明不代表对新增应用源码授予某种开源许可。
+
+## 可选在线数据
+
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) 由贡献者提供，数据库采用 ODbL 1.0。圈选使用显示瓦片，生成路网与建筑另向 [Overpass](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) 发起按需查询。
+- [天地图](https://lbs.tianditu.gov.cn/server/MapService.html) 用户授权影像仅用于圈选显示。
+- [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) 来自 AWS Open Data。全球及地区数据许可见[上游署名说明](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)。应用与导出中保留相关署名。

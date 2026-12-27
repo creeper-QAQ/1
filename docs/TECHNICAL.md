@@ -1,5 +1,13 @@
 # 技术审查与取舍
 
+## 0.5.0　围栏内路网、地形和相机关联
+
+- 在 BuildPanel 中分别选择要素与高程。DistrictLoader 仅在用户确认后发起 HTTPS 请求，限制连接、读取时间、文件大小和瓦片数。两个来源可以独立失败。预览不写入项目，落盘前核对原有底图和围栏，避免过期预览覆盖已编辑的地图。
+- District 构造一次 [Overpass 矩形查询](https://dev.overpass-api.de/overpass-doc/en/full_data/bbox.html)，把有 geometry 的 way 转为带原编号的 Feature。筛选步行线，按围栏交点分段截取，保留共享顶点和完整建筑环。Campus 优先沿首次导入后最长的连通路网规划。用户可以选择 [Private.coffee](https://overpass.private.coffee/) 或 overpass-api.de。允许备用服务时，连接失败、超时、HTTP 502/503/504 才向另一服务发起一次查询。HTTP 429、权限拒绝或空结果不切换。公开实例仅供个人手动导入小片区，服务限制见[公共实例说明](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html)。不轮询地图，不把它作为面向大量用户的持续后端。
+- Relief 解码 [Mapzen Terrarium](https://github.com/tilezen/joerd/blob/master/docs/formats.md) 的 RGB 高程，像素中心按双线性插值跨瓦片采样，缺测值拒绝入库。现场网格按三角形插值，WorldView 和 CampusMap 共用 ReliefPainter。WorldLens 相机高度、墙面遮挡和地面命中使用同一地形。步进和二分近似首个地面交点，不能覆盖所有尖峰。
+- 本机图片由 RoofFinder 找闭合轮廓。RoadFinder 通过 Canny 与概率霍夫线段配对，筛掉相交角过大、距离不符、长度过短、重叠或中点落入屋顶候选的组合。经标定筛选物理宽度和长度。人工选中后以 road_candidate_accepted 保存。不会后台下载卫星图。
+- MapRestore 只流式读取旧包开头白名单中的几项，有总项数和单文件上限，不按压缩包中的文件名解压。WorldPack 的网格、姿态、地形字段和缺测限制见[数据说明](TERRAIN.md)。电脑工具 check_world.py 校验地形拓扑、墙脚、高度、道路和相机坐标。
+
 ## 0.4.1 围栏与第三方地图
 
 [圈选操作和限制](FENCE.md)。MapGrid 按 [Web Mercator XYZ](https://wiki.openstreetmap.org/wiki/Slippy_map_tilenames) 转换屏幕和地图坐标。MapTiles 仅为静止视窗调度 HTTPS 请求，最多两个并发。OSM 使用应用标识、显式来源和 [HttpResponseCache](https://developer.android.com/reference/android/net/http/HttpResponseCache)。图层请求限定在固定服务，不跟随重定向。天地图密钥不写到用户项目和持久配置。
