@@ -32,7 +32,7 @@ final class WorldStudio {
         if(!a.survey.ready()){
             LinearLayout online=u.card(root);online.setBackground(u.box(INK,18));
             u.add(online,u.txt("在地图上划定采集范围",20,WHITE,true),1);
-            u.add(online,u.txt("选街道或影像底图，轻点圈选。也可只用手机定位画圆。",14,0xffbde2d9,false),7);
+            u.add(online,u.txt("画出采集范围，自动读取街区道路、楼体和地形。",14,0xffbde2d9,false),7);
             u.add(online,u.button("在线地图与电子围栏",LIME,INK,a::editFence),13);
             LinearLayout p=u.card(root);
             boolean saved=new File(SurveyMap.base(a.road).getParentFile(),"satellite.png").exists();
@@ -50,10 +50,20 @@ final class WorldStudio {
         SurveyMap s=a.survey;Campus m=s.map;
         if(!a.note.isEmpty()){u.info(root,a.note);a.note="";}
         if(s.fence!=null)u.info(root,s.fence.name+" · "+s.fence.stats());
+        if(s.fence!=null){
+            u.add(root,u.primary(m.osm||m.terrain!=null?"补充路网与地形":"一键生成街区",()->new BuildPanel(a).options()),10);
+            if(m.terrain!=null&&!m.terrain.covers(s.fence))u.info(root,"当前地形未覆盖新围栏，请重新获取高程。");
+        }
+        java.util.Set<String> blocks=new java.util.HashSet<>();
+        for(Campus.Wall wall:m.walls)blocks.add(wall.building);
+        if(s.imported)u.info(root,blocks.size()+" 栋楼  ·  "+m.roads.size()+" 段路  ·  "+m.areas.size()+" 片场地");
+        if(m.terrain!=null)u.info(root,m.terrain.summary()+"（近似）");
+        else if(s.imported)u.info(root,"没有高程数据，按平地显示。");
         if(!m.walls.isEmpty())u.info(root,"立面　"+idx.unknown+" 待拍　 /　"+idx.waiting+" 有候选　 /　"+idx.confirmed+" 已确认");
-        else u.info(root,"已可实拍。编辑围栏时可补画建筑和步道。");
+        else u.info(root,"暂无建筑，可导入卫星图补充屋顶。");
         WorldView panel=new WorldView(a,s,idx);
         LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,u.dp(269));size.topMargin=u.dp(10);root.addView(panel,size);
+        BuildPanel.credits(a,root,m);
         a.row(root,u.light("向左转",()->{panel.angle-=Math.PI/6;panel.invalidate();}),u.light("全景",panel::reset),
             u.light("向右转",()->{panel.angle+=Math.PI/6;panel.invalidate();}));
         u.info(root,(s.fence==null?"":"青色边线为围栏。")+"蓝点为轨迹，黄线为计划。"+(m.walls.isEmpty()?"":"灰墙待拍，橙色有候选，绿色有确认图。"));
@@ -61,6 +71,8 @@ final class WorldStudio {
         if(s.fence!=null)u.info(root,s.fenceInfo());
         a.row(root,u.primary("开始实拍",()->a.capture(null,null)),u.light("规划路线",a::mapPage));
         a.row(root,u.light("实拍图库  "+a.refs.size(),()->gallery("")),u.primary("导出 AI 包",this::export));
+        if(s.imported)a.row(root,u.light("用本机卫星图补充楼体和道路",()->a.startActivityForResult(new Intent(a,AtlasActivity.class)
+            .putExtra("road",a.road.getAbsolutePath()),MainActivity.ATLAS)));
         if(!s.imported){
             LinearLayout add=u.card(root);u.title(add,"补充底图");
             a.row(add,u.light("导入卫星图",()->a.startActivityForResult(new Intent(a,AtlasActivity.class)
@@ -92,7 +104,7 @@ final class WorldStudio {
                     WorldIndex.Target obj=idx.objects.get(a.selection);Campus.Wall wall=m.byId.get(a.selection);
                     height.setVisibility(wall==null?View.GONE:View.VISIBLE);route.setVisibility(wall==null?View.GONE:View.VISIBLE);route.setText(m.roads.isEmpty()?"瞄准这面":"去补这面");
                     desc.setText(obj.candidates.size()+" 张候选　"+obj.accepted.size()+" 张已确认"+(wall==null?"":
-                        "\n楼高 "+String.format(Locale.CHINA,"%.1f",wall.height)+" 米"+(wall.edited?" · 人工输入":wall.assumed?" · 估计":" · 底图")+
+                        "\n楼高 "+String.format(Locale.CHINA,"%.1f",wall.height)+" 米"+(wall.edited?" · 人工输入":wall.assumed?(wall.levels?" · 按层数估算":" · 默认三层"):" · 地图标注")+
                         "　预测取景 "+Integer.bitCount(obj.mask)+" / 12 格"));
                 }
             });

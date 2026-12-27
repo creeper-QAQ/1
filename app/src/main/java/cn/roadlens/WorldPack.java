@@ -24,6 +24,9 @@ final class WorldPack {
         以确认图为优先，交叉核对多角度拍摄的窗格、入口、层高和材料。保持建筑相对位置，重复构件可按原型复用。缺失细节单列为推断，保留来源图 ID，补全不冒充实测。
         scene.mtl 引用 textures 目录中的人工校正照片。wallQuadUV 是来源照片的左上、右上、右下、左下四角。textureSource 是采用的图像 ID，遮挡和拍摄透视仍需复核。
         有界项目的 fence.geojson 是导出时的电子围栏。fenceAtExport 和轨迹的 fence_at_export 根据当前围栏归类为 IN、OUT、EDGE 或 UNKNOWN。越界和弱定位照片仍保留，请分开审阅。只有围栏而没有底图时，campus.geojson 的要素为空。
+        有 terrain 时使用地形网格，meters 为近似海拔，按由南往北的行存储，每行从西向东。减去 datumM 得到场景 Z。xy0 是网格西南角，spacingXY 为东西、南北间距。网格外沿用边缘值。
+        墙脚按 baseA、baseB 连接，屋顶在 topZ。heightSource 为 manual 人工、map 地图标注、levels 层数推算或 default 三层占位。道路端点按 zA、zB 起伏，地面和屋顶均为近似，勿推断台阶高度。未含高程时使用平地假设。
+        数据来源见 SOURCES.txt。路网未核查可通行性。
         trajectory.csv 按录像分段，步行轨迹不等于有效覆盖。itinerary.json 为计划路径，不能当成实走记录。
         """;
     static void add(ZipOutputStream z,String name,String text)throws Exception{
@@ -38,11 +41,13 @@ final class WorldPack {
         try(ZipOutputStream z=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(dest)))){
             z.setLevel(2);
             add(z,"PROMPT.md",GUIDE);
+            add(z,"SOURCES.txt",MapCredits.TEXT);
             if(s.imported)add(z,"campus.geojson",SurveyMap.base(r));
             else add(z,"campus.geojson",new JSONObject().put("type","FeatureCollection").put("features",new JSONArray()).toString());
             if(s.fence!=null)add(z,"fence.geojson",s.fence.json().toString());
             add(z,"scene.json",s.map.scene().put("axis","east_north_up").toString());
             StringBuilder materials=new StringBuilder("newmtl neutral\nKd 0.74 0.78 0.76\n");
+            materials.append("newmtl terrain\nKd 0.31 0.49 0.36\nnewmtl road\nKd 0.43 0.49 0.50\nnewmtl water\nKd 0.13 0.38 0.52\nnewmtl grass\nKd 0.36 0.61 0.4\n");
             int number=0;
             for(Campus.Wall wall:s.map.walls){
                 number++;References.Item source=index.objects.get(wall.id).texture;
@@ -95,7 +100,7 @@ final class WorldPack {
         for(Campus.Wall w:m.walls){
             buildings.computeIfAbsent(w.building,k->new ArrayList<>()).add(w);
             txt.append("o wall_").append(++i).append('\n');
-            vertex(txt,w.a,0);vertex(txt,w.b,0);vertex(txt,w.b,w.height);vertex(txt,w.a,w.height);
+            vertex(txt,w.a,w.baseA);vertex(txt,w.b,w.baseB);vertex(txt,w.b,w.top());vertex(txt,w.a,w.top());
             if(index.objects.get(w.id).texture==null){txt.append("usemtl neutral\n");face(txt,4,w.ccw);}
             else{
                 txt.append("usemtl photo_").append(i).append('\n');
@@ -105,27 +110,40 @@ final class WorldPack {
         txt.append("usemtl neutral\n");i=0;
         for(List<Campus.Wall> walls:buildings.values()){
             txt.append("o roof_").append(++i).append('\n');
-            for(Campus.Wall wall:walls)vertex(txt,wall.a,wall.height);face(txt,walls.size(),walls.get(0).ccw);
+            for(Campus.Wall wall:walls)vertex(txt,wall.a,wall.top());face(txt,walls.size(),walls.get(0).ccw);
             txt.append("o base_").append(i).append('\n');
-            for(Campus.Wall wall:walls)vertex(txt,wall.a,0);face(txt,walls.size(),!walls.get(0).ccw);
+            for(Campus.Wall wall:walls)vertex(txt,wall.a,wall.baseA);face(txt,walls.size(),!walls.get(0).ccw);
         }
         i=0;
         for(Campus.Area a:m.areas){
+            txt.append(a.cover.equals("water")?"usemtl water\n":a.cover.isEmpty()?"usemtl neutral\n":"usemtl grass\n");
             txt.append("o area_").append(++i).append('\n');double cross=0;
             for(int k=1;k<a.ring.size();k++){
-                Campus.V u=a.ring.get(k-1),v=a.ring.get(k);vertex(txt,u,0);cross+=u.x*v.y-u.y*v.x;
+                Campus.V u=a.ring.get(k-1),v=a.ring.get(k);vertex(txt,u,m.ground(u)+(m.terrain==null?0:.03));cross+=u.x*v.y-u.y*v.x;
             }
             face(txt,a.ring.size()-1,cross>0);
         }
         i=0;
+        txt.append("usemtl road\n");
         for(Campus.Edge e:m.roads){
             txt.append("o road_").append(++i).append('\n');
             double dx=-(e.b.y-e.a.y)*e.width/(2*e.len),dy=(e.b.x-e.a.x)*e.width/(2*e.len);
             for(int j=0;j<4;j++){
                 Campus.V v=(j==0||j==3)?e.a:e.b;double k=j<2?-1:1;
-                vertex(txt,new Campus.V(-1,v.x+k*dx,v.y+k*dy),.02);
+                Campus.V pt=new Campus.V(-1,v.x+k*dx,v.y+k*dy);vertex(txt,pt,m.ground(pt)+(m.terrain==null?.02:.08));
             }
             face(txt,4,true);
+        }
+        Relief r=m.terrain;
+        if(r!=null){
+            txt.append("o terrain\nusemtl terrain\n");
+            int n=r.meters.length;
+            for(int k=0;k<n;k++)vertex(txt,r.vertex(k),r.at(k));
+            for(int y=0;y<r.rows-1;y++)for(int x=0;x<r.cols-1;x++){
+                int a=y*r.cols+x-n,b=a+1,d=a+r.cols,c=d+1;
+                txt.append("f ").append(a).append(' ').append(b).append(' ').append(c).append('\n');
+                txt.append("f ").append(a).append(' ').append(c).append(' ').append(d).append('\n');
+            }
         }
         return txt.toString();
     }

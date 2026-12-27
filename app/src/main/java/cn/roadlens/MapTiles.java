@@ -13,7 +13,7 @@ import javax.net.ssl.HttpsURLConnection;
 
 /** Start HTTPS only after the user selects an online layer. Request the resting viewport only. */
 final class MapTiles {
-    static final String PRODUCT="RoadLens/0.4.1 (Android; +https://github.com/creeper-QAQ/1)";
+    static final String PRODUCT="RoadLens/0.5.0 (Android; +https://github.com/creeper-QAQ/1)";
     static final int OSM=1,IMAGE=2;
     static final class Tile {
         final int z,x,y;

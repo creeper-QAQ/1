@@ -28,6 +28,10 @@ public final class AtlasActivity extends Activity {
     boolean busy;
     double[] first,second;
     int floors=3;
+    java.util.List<RoadFinder.Strip> strips=Collections.emptyList();
+    boolean chooseRoad;
+    double metresPerPixel;
+    boolean eligible(RoadFinder.Strip s){return s.width*metresPerPixel>=1.2&&s.width*metresPerPixel<=16&&s.length*metresPerPixel>=10;}
     ArrayList<GeoSheet.Shape> saved=new ArrayList<>(),hints=new ArrayList<>();
     GeoSheet.Shape current=new GeoSheet.Shape("roof");
     static final String[] tools={"选屋顶","描楼","场地","道路","路灯"};
@@ -86,8 +90,11 @@ public final class AtlasActivity extends Activity {
                 JSONObject j=uri==null&&draft.isFile()?Archive.obj(draft):new JSONObject();
                 ArrayList<GeoSheet.Shape> suggestions=new ArrayList<>();
                 try{suggestions.addAll(RoofFinder.find(b));}catch(Exception|LinkageError ignored){}
+                ArrayList<RoadFinder.Strip> lines=new ArrayList<>();
+                try{lines.addAll(RoadFinder.find(b,suggestions));}catch(Exception|LinkageError ignored){}
                 runOnUiThread(()->{
                     if(isDestroyed())return;
+                    strips=lines;chooseRoad=false;
                     busy=false;bitmap=b;hints=suggestions;saved.clear();paper.reset();current=new GeoSheet.Shape("roof");
                     first=second=null;floors=j.optInt("floors",3);
                     try{
@@ -142,20 +149,26 @@ public final class AtlasActivity extends Activity {
             u.info(bar,"双指缩放，单指平移。用两个地标将图像和手机 GPS 对齐。");
             line(u.light("重新定点",()->{first=second=null;store();}),u.light("回到全图",paper::reset));return;
         }
+        try{metresPerPixel=fit(second).metresPerPixel;}catch(Exception e){metresPerPixel=0;}
         int mode=Arrays.asList(kinds).indexOf(current.kind);
         String hint=mode==0?"黄框为候选，点框内选取或取消。可手描补漏。":mode==3?"点出可走线路，每个路口都点一下，共用顶点自动吸附。":mode==4?"点图添加路灯位置。":"沿轮廓依次点角，完成后自动闭合。";
+        if(mode==3&&chooseRoad)hint="点黄线收录或取消。平行边缘可能误判，请先核对是否可走。";
         status.setText(tools[mode]+"   ·   已收录 "+saved.size()+" 项   ·   当前 "+current.points.size()+" 点\n"+hint);
         Button[] modes=new Button[kinds.length];
         for(int i=0;i<modes.length;i++){int k=i;modes[i]=u.button(tools[i],k==mode?GREEN:PALE,k==mode?WHITE:INK,()->{
             if(!current.points.isEmpty()){u.say("先完成当前轮廓或撤回顶点");return;}
-            current=new GeoSheet.Shape(kinds[k]);store();
+            chooseRoad=false;current=new GeoSheet.Shape(kinds[k]);store();
         });}
         line(modes);
         line(u.light("撤回",this::undo),u.light("重新校准",()->{first=second=null;store();}),u.light("全图",paper::reset),
             mode==0?u.light("全选 "+hints.size(),()->{
                 for(GeoSheet.Shape s:hints)if(find(s)<0)saved.add(s);store();
             }):u.primary("完成绘制",this::complete));
-        line(u.primary("生成三维街区",this::install));
+        if(mode==3&&current.points.isEmpty()){
+            long count=strips.stream().filter(this::eligible).count();
+            line(u.light(chooseRoad?"切回手绘":"查看 "+count+" 条候选道路",()->{chooseRoad=!chooseRoad;refresh();}),
+                u.primary("生成三维街区",this::install));
+        }else line(u.primary("生成三维街区",this::install));
     }
     int find(GeoSheet.Shape s){
         for(int i=0;i<saved.size();i++){
@@ -173,6 +186,19 @@ public final class AtlasActivity extends Activity {
         if(current.kind.equals("roof")){
             for(GeoSheet.Shape s:hints)if(s.inside(x,y)){int i=find(s);if(i<0)saved.add(s);else saved.remove(i);store();return;}
             u.say("此处没有候选，可切到「描楼」");return;
+        }
+        if(chooseRoad&&current.kind.equals("road")){
+            RoadFinder.Strip match=null;double closest=u.dp(12)/paper.scale;
+            for(RoadFinder.Strip line:strips)if(eligible(line)&&line.distance(x,y)<closest){match=line;closest=line.distance(x,y);}
+            if(match==null){u.say("点黄线收录，或切回手绘");return;}
+            GeoSheet.Shape next=match.shape();
+            for(int i=0;i<saved.size();i++){
+                GeoSheet.Shape old=saved.get(i);
+                if(old.inferred&&old.points.size()==2&&Arrays.equals(old.points.get(0),next.points.get(0))&&Arrays.equals(old.points.get(1),next.points.get(1))){
+                    saved.remove(i);store();return;
+                }
+            }
+            saved.add(next);store();return;
         }
         double[] p=new double[]{x,y};
         if(current.kind.equals("road")){
@@ -196,16 +222,33 @@ public final class AtlasActivity extends Activity {
         LinearLayout box=u.col();box.setPadding(u.dp(20),0,u.dp(20),0);
         EditText field=u.field(box,"缺少楼高时的假定层数，每层 3.2 米",""+floors);
         boolean roadDrawn=saved.stream().anyMatch(s->s.kind.equals("road"));
-        u.info(box,(roadDrawn?"":"未绘步道，首次自动规划将不可用。\n")+"核对轮廓后再生成。项目会固定底图与编号，之后可逐栋修正高度。");
+        u.info(box,(roadDrawn?"":"未绘步道，首次自动规划将不可用。\n")+"请核对重叠轮廓和路口。新对象会追加到底图，保存后轮廓固定。");
         AlertDialog d=new AlertDialog.Builder(this).setTitle("生成 "+saved.size()+" 个对象").setView(box)
             .setPositiveButton("生成",null).setNegativeButton("返回编辑",null).show();
         d.getButton(-1).setOnClickListener(v->{
             try{
                 floors=Integer.parseInt(field.getText().toString().trim());if(floors<1||floors>120)throw new NumberFormatException();
-                if(SurveyMap.base(road).exists())throw new IOException("此项目已有底图");
+                File base=SurveyMap.base(road);
                 JSONObject geo=fit(second).build(saved,floors);
+                if(base.isFile()){
+                    JSONObject existing=Archive.obj(base);
+                    JSONArray features=existing.getJSONArray("features"),incoming=geo.getJSONArray("features");
+                    Set<String> ids=new HashSet<>();
+                    for(int j=0;j<features.length();j++)ids.add(features.getJSONObject(j).optString("id"));
+                    int added=0;
+                    for(int j=0;j<incoming.length();j++){
+                        JSONObject feature=incoming.getJSONObject(j);
+                        String tag="aerial-"+UUID.nameUUIDFromBytes(feature.getJSONObject("geometry").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        if(!ids.add(tag))continue;
+                        feature.put("id",tag);features.put(feature);added++;
+                    }
+                    if(added==0)throw new IOException("本次没有新增轮廓");
+                    geo=existing;
+                }
                 FenceFile.check(Campus.parse(geo),FenceFile.load(road));
-                Archive.save(SurveyMap.base(road),geo);
+                String payload=geo.toString();
+                if(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>4194304)throw new IOException("请拆分为更小的街区");
+                Archive.write(base,payload);
                 d.dismiss();setResult(RESULT_OK);finish();
             }catch(NumberFormatException e){u.say("楼层请填 1–120 的整数");}catch(Exception e){u.say("请检查底图 "+e.getMessage());}
         });
@@ -251,6 +294,10 @@ public final class AtlasActivity extends Activity {
         @Override protected void onDraw(Canvas c){
             if(bitmap==null)return;c.translate(dx,dy);c.scale(scale,scale);c.drawBitmap(bitmap,0,0,null);
             if(second!=null&&current.kind.equals("roof"))for(GeoSheet.Shape s:hints)drawShape(c,s,AMBER,false);
+            if(second!=null&&chooseRoad&&current.kind.equals("road")){
+                paint.setColor(AMBER);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(u.dp(3)/scale);
+                for(RoadFinder.Strip s:strips)if(eligible(s))c.drawLine((float)s.x1,(float)s.y1,(float)s.x2,(float)s.y2,paint);
+            }
             for(GeoSheet.Shape s:saved)drawShape(c,s,s.kind.equals("road")?0xff71d6ff:s.kind.equals("area")?0xffdfa4ff:LIME,false);
             drawShape(c,current,WHITE,true);
             for(double[] p:new double[][]{first,second})if(p!=null){

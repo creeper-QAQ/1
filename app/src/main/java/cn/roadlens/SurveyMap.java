@@ -162,7 +162,8 @@ final class SurveyMap {
             double az=Route.angle(x-a,y-b);
             double cosView=cos(toRadians(az+180-w.normal));if(cosView<.45)continue;
             double score=abs(d-max(12,w.len))+(1-cosView)*25;
-            if(score<best&&map.ray(a,b,az,0,null)==w){choice=e;best=score;}
+            double pitch=toDegrees(atan2((w.base(.5)+w.top())*.5-map.ground(a,b)-WorldLens.EYE,d));
+            if(score<best&&map.ray(a,b,az,map.terrain==null?0:pitch,null)==w){choice=e;best=score;}
         }
         return choice;
     }

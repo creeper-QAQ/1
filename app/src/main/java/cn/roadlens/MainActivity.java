@@ -19,7 +19,7 @@ import java.util.concurrent.*;
 import static cn.roadlens.Ui.*;
 
 public final class MainActivity extends ComponentActivity {
-    static final int RECORD=41,TREE=42,ONE=43,PERMS=44,MAP=45,AR_CHECK=46,ATLAS=47,PACK=48,FENCE=49;
+    static final int RECORD=41,TREE=42,ONE=43,PERMS=44,MAP=45,AR_CHECK=46,ATLAS=47,PACK=48,FENCE=49,DISTRICT=50;
     WorldIndex world;
     String selection="";
     boolean worldMode(){return settings!=null&&settings.optBoolean("world");}
@@ -124,7 +124,7 @@ public final class MainActivity extends ComponentActivity {
     }
     void home(){
         road=null;review=null;c=null;settings=null;selection="";world=null;refs=new ArrayList<>();survey=null;
-        beginPage("home","沿途   /   0.4.1   本地工作区","空间采集");
+        beginPage("home","沿途   /   0.5.0   本地工作区","空间采集");
         LinearLayout studio=u.card(body);studio.setBackground(u.box(INK,20));
         u.add(studio,u.txt("街区实景建档",23,WHITE,true),2);
         u.add(studio,u.txt("在线地图　·　电子围栏　·　实拍建模",14,0xffbcded6,false),6);
@@ -748,6 +748,11 @@ public final class MainActivity extends ComponentActivity {
     }
     @Override protected void onActivityResult(int request,int result,Intent intent){
         super.onActivityResult(request,result,intent);
+        if(request==FENCE&&road!=null&&result==RESULT_OK&&worldMode()){
+            async("读取围栏",this::readRoad,()->{
+                roadPage();if(survey.fence!=null&&!survey.imported)new BuildPanel(this).options();
+            });return;
+        }
         if(request==ATLAS||request==FENCE){if(road!=null)load("road");return;}
         if(request==AR_CHECK){if(result==RESULT_OK)startFree(true);return;}
         if(request==RECORD){
@@ -758,6 +763,7 @@ public final class MainActivity extends ComponentActivity {
         }
         if(result!=RESULT_OK||intent==null||intent.getData()==null)return;
         Uri dest=intent.getData();String[] receipt={""};
+        if(request==DISTRICT){new BuildPanel(this).load(dest,false,false);return;}
         if(request==PACK){new WorldStudio(this).save(dest);return;}
         if(request==MAP){
             async("校验并建立道路与立面索引",()->{

@@ -43,7 +43,7 @@ final class GeoSheet {
         return abs(area)>1e-8;
     }
     static final class Shape {
-        final String kind;
+        final String kind; boolean inferred;
         final ArrayList<double[]> points=new ArrayList<>();
         Shape(String kind){this.kind=kind;}
         boolean inside(double x,double y){
@@ -56,10 +56,10 @@ final class GeoSheet {
         }
         JSONObject json()throws Exception{
             JSONArray pts=new JSONArray();for(double[] t:points)pts.put(new JSONArray(t));
-            return new JSONObject().put("kind",kind).put("points",pts);
+            return new JSONObject().put("kind",kind).put("points",pts).put("inferred",inferred);
         }
         static Shape read(JSONObject o)throws Exception{
-            Shape s=new Shape(o.getString("kind"));JSONArray p=o.getJSONArray("points");
+            Shape s=new Shape(o.getString("kind"));s.inferred=o.optBoolean("inferred");JSONArray p=o.getJSONArray("points");
             for(int i=0;i<p.length();i++)s.points.add(new double[]{p.getJSONArray(i).getDouble(0),p.getJSONArray(i).getDouble(1)});
             return s;
         }
@@ -72,7 +72,7 @@ final class GeoSheet {
             String id=(asset?"L":line?"R":area?"P":"B")+(++k);
             JSONArray p=new JSONArray();for(double[] t:s.points)p.put(geo(t[0],t[1]));
             JSONObject prop=new JSONObject().put("name",(asset?"路灯 ":line?"步道 ":area?"场地 ":"建筑 ")+id)
-                .put("source",s.kind.equals("roof")?"roof_candidate_accepted":"manual_trace");
+                .put("source",s.inferred?"road_candidate_accepted":s.kind.equals("roof")?"roof_candidate_accepted":"manual_trace");
             if(!asset&&!line){p.put(p.get(0));p=new JSONArray().put(p);}
             if(area)prop.put("surface","ground");
             else if(asset){prop.put("prototype","lamp");p=p.getJSONArray(0);}

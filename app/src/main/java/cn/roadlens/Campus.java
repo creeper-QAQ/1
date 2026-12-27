@@ -31,7 +31,10 @@ final class Campus {
         boolean needed(){return !covered()||missing;}
     }
     static final class Wall extends Edge {
-        final String building; double height; boolean assumed,edited; final boolean ccw;
+        final String building; double height,baseA,baseB,deck; boolean assumed,edited,levels;
+        double top(){return deck+height;}
+        double base(double u){return baseA+(baseB-baseA)*u;}
+        String heightSource(){return edited?"manual":!assumed?"map":levels?"levels":"default";} final boolean ccw;
         final double normal;
         Wall(V a,V b,String building,String name,int i,double h,boolean guess,boolean ccw){
             super(a,b,building+"/F"+(i+1),name);this.building=building;this.height=h;this.assumed=guess;this.ccw=ccw;
@@ -40,7 +43,7 @@ final class Campus {
         String label(){return name+" · "+id.substring(id.lastIndexOf('/')+1)+" "+new String[]{"北","东北","东","东南","南","西南","西","西北"}[Route.sector(normal,0)]+"面";}
     }
     static final class Area {
-        final String id,name;final ArrayList<V> ring;
+        final String id,name; String cover="";final ArrayList<V> ring;
         Area(String id,String name,ArrayList<V> ring){this.id=id;this.name=name;this.ring=ring;}
         boolean contains(double x,double y){
             boolean hit=false;
@@ -74,6 +77,19 @@ final class Campus {
     final JSONArray assets=new JSONArray();
     double lat,lon; boolean anchored;int skipped;
     double minX=Double.POSITIVE_INFINITY,minY=minX,maxX=-minX,maxY=-minX;
+    Relief terrain;
+    boolean osm;
+    double ground(double x,double y){return terrain==null?0:terrain.height(x,y);}
+    double ground(V v){return ground(v.x,v.y);}
+    void attach(Relief relief)throws Exception{
+        relief.bind(this);terrain=relief;
+        Map<String,Double> highest=new HashMap<>();
+        for(Wall w:walls){
+            w.baseA=ground(w.a);w.baseB=ground(w.b);
+            highest.put(w.building,max(highest.getOrDefault(w.building,0d),max(w.baseA,w.baseB)));
+        }
+        for(Wall w:walls)w.deck=highest.get(w.building);
+    }
     V point(double lat,double lon){
         return new V(-1,(lon-this.lon)*Route.M*cos(toRadians(this.lat)),(lat-this.lat)*Route.M);
     }
@@ -132,12 +148,13 @@ final class Campus {
         if(vs.size()<4||vs.get(0).dist(vs.get(vs.size()-1))>.01||abs(area)<1)throw new IOException("轮廓无效或未闭合 "+id);
         if("ground".equals(p.optString("surface"))||p.has("leisure")&&!p.has("building")||
             p.has("landuse")&&!p.has("building")||"water".equals(p.optString("natural"))){
-            areas.add(new Area(id,name,vs));return;
+            Area areaShape=new Area(id,name,vs);areaShape.cover=p.optString("landCover");areas.add(areaShape);return;
         }
         double h=number(p,"height",-1,1,500);boolean assumed=h<0;
         if(assumed)h=number(p,"building:levels",3,1,120)*3.2;
         for(int i=0;i<vs.size()-1;i++){
             Wall w=new Wall(vs.get(i),vs.get(i+1),id,name,i,h,assumed,area>0);
+            w.levels=number(p,"building:levels",0,1,120)>0;
             if(byId.put(w.id,w)!=null)throw new IOException("立面 ID 冲突 "+w.id);
             walls.add(w);if(walls.size()>6000)throw new IOException("请将地图分到 6000 面以内");
         }
@@ -174,7 +191,9 @@ final class Campus {
                 if(road)c.line(a,part,name,p);else c.polygon(a,part,name,p);
             }
         }
-        if(c.roads.isEmpty()&&c.walls.isEmpty()&&c.areas.isEmpty())throw new IOException("未读到可步行线或建筑多边形");
+        c.osm=input.has("osmAttribution");
+        if(input.has("roadlensTerrain"))c.attach(Relief.read(input.getJSONObject("roadlensTerrain")));
+        if(c.terrain==null&&c.roads.isEmpty()&&c.walls.isEmpty()&&c.areas.isEmpty())throw new IOException("未读到可步行线或建筑多边形");
         return c;
     }
     V nearest(V p){
@@ -184,12 +203,14 @@ final class Campus {
     }
     Wall ray(double x,double y,double az,double pitch,double[] dist){
         double dx=sin(toRadians(az)),dy=cos(toRadians(az)),best=160;Wall front=null;
+        double eye=ground(x,y)+WorldLens.EYE,slope=tan(toRadians(pitch));
+        if(terrain!=null)best=min(best,terrain.range(x,y,dx,dy,slope,best));
         for(Wall w:walls){
             double sx=w.b.x-w.a.x,sy=w.b.y-w.a.y,det=dx*sy-dy*sx;
             if(abs(det)<1e-7||((det<0)!=w.ccw))continue;
             double ax=w.a.x-x,ay=w.a.y-y,t=(ax*sy-ay*sx)/det,u=(ax*dy-ay*dx)/det;
-            double z=1.55+t*tan(toRadians(pitch));
-            if(t>1&&t<best&&u>=0&&u<=1&&z>=0&&z<=w.height){front=w;best=t;}
+            double z=eye+t*slope;
+            if(t>1&&t<best&&u>=0&&u<=1&&z>=w.base(u)&&z<=w.top()){front=w;best=t;}
         }
         if(dist!=null)dist[0]=best;return front;
     }
@@ -267,14 +288,19 @@ final class Campus {
         JSONArray wallsOut=new JSONArray(),lines=new JSONArray();
         for(Wall w:walls)wallsOut.put(new JSONObject().put("id",w.id).put("building",w.building).put("name",w.name)
             .put("a",w.a.xy()).put("b",w.b.xy()).put("height",w.height).put("assumedHeight",w.assumed).put("heightEdited",w.edited)
+            .put("baseA",w.baseA).put("baseB",w.baseB).put("topZ",w.top()).put("heightSource",w.heightSource())
             .put("outward",w.normal).put("ccw",w.ccw));
-        for(Edge e:roads)lines.put(new JSONObject().put("id",e.id).put("name",e.name).put("a",e.a.xy()).put("b",e.b.xy()).put("width",e.width));
+        for(Edge e:roads)lines.put(new JSONObject().put("id",e.id).put("name",e.name).put("a",e.a.xy()).put("b",e.b.xy()).put("width",e.width).put("zA",ground(e.a)).put("zB",ground(e.b)));
         JSONArray regions=new JSONArray();
         for(Area area:areas){
-            JSONArray r=new JSONArray();for(V pt:area.ring)r.put(pt.xy());
-            regions.put(new JSONObject().put("id",area.id).put("name",area.name).put("ring",r));
+            JSONArray r=new JSONArray(),z=new JSONArray();for(V pt:area.ring){r.put(pt.xy());z.put(ground(pt));}
+            regions.put(new JSONObject().put("id",area.id).put("name",area.name).put("ring",r).put("groundZ",z).put("cover",area.cover));
         }
-        return new JSONObject().put("version",1).put("areas",regions).put("originLonLat",new JSONArray().put(lon).put(lat)).put("units","east_north_m")
+        JSONObject result=new JSONObject().put("version",terrain==null?1:2).put("areas",regions).put("originLonLat",new JSONArray().put(lon).put(lat)).put("units","east_north_m")
             .put("walls",wallsOut).put("roads",lines).put("assets",assets);
+        if(osm)result.put("osmAttribution",District.CREDIT);
+        if(terrain!=null)result.put("terrain",terrain.json().put("xy0",new JSONArray(new double[]{terrain.left,terrain.bottom}))
+            .put("spacingXY",new JSONArray(new double[]{terrain.dx,terrain.dy})));
+        return result;
     }
 }

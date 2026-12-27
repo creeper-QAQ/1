@@ -77,6 +77,15 @@ final class Fence {
     boolean segment(double lonA,double latA,double lonB,double latB){
         double[] a=local(lonA,latA),b=local(lonB,latB);double dx=b[0]-a[0],dy=b[1]-a[1];
         if(signed(a[0],a[1])<-.001||signed(b[0],b[1])<-.001)return false;
+        ArrayList<Double> cuts=intersections(a,b);
+        for(int i=1;i<cuts.size();i++){
+            double t=(cuts.get(i)+cuts.get(i-1))*.5;
+            if(signed(a[0]+t*dx,a[1]+t*dy)<-.001)return false;
+        }
+        return true;
+    }
+    ArrayList<Double> intersections(double[] a,double[] b){
+        double dx=b[0]-a[0],dy=b[1]-a[1];
         ArrayList<Double> cuts=new ArrayList<>();cuts.add(0d);cuts.add(1d);
         for(int i=0,j=xy.size()-1;i<xy.size();j=i++){
             double[] c=xy.get(j),d=xy.get(i);double ux=d[0]-c[0],uy=d[1]-c[1],det=dx*uy-dy*ux;
@@ -84,12 +93,7 @@ final class Fence {
             double rx=c[0]-a[0],ry=c[1]-a[1],t=(rx*uy-ry*ux)/det,v=(rx*dy-ry*dx)/det;
             if(t>0&&t<1&&v>=-1e-9&&v<=1.000000001)cuts.add(t);
         }
-        Collections.sort(cuts);
-        for(int i=1;i<cuts.size();i++){
-            double t=(cuts.get(i)+cuts.get(i-1))*.5;
-            if(signed(a[0]+t*dx,a[1]+t*dy)<-.001)return false;
-        }
-        return true;
+        Collections.sort(cuts);return cuts;
     }
     boolean allows(Campus c,Campus.Edge e){
         double east=Route.M*cos(toRadians(c.lat));

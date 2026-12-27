@@ -6,8 +6,20 @@ import android.view.*;
 import static java.lang.Math.*;
 
 /** Offline north-up view. Touch a road to choose a start. */
-final class CampusMap extends View {
+final class CampusMap extends View implements ReliefPainter.Project {
     final boolean mini;
+    ReliefPainter relief;
+    boolean oblique;
+    double centerZ;
+    final BuildingOrder city=new BuildingOrder();
+    static final class BuildingOrder extends java.util.ArrayList<java.util.List<Campus.Wall>> {
+        void rebuild(Campus m){
+            clear();if(m==null)return;
+            java.util.Map<String,java.util.List<Campus.Wall>> b=new java.util.LinkedHashMap<>();
+            for(Campus.Wall w:m.walls)b.computeIfAbsent(w.building,k->new java.util.ArrayList<>()).add(w);
+            addAll(b.values());sort(java.util.Comparator.comparingDouble(g->-g.get(0).a.y));
+        }
+    }
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     final float d;
     final Path path=new Path();
@@ -37,9 +49,14 @@ final class CampusMap extends View {
     CampusMap(Context c,boolean mini){
         super(c);this.mini=mini;d=getResources().getDisplayMetrics().density;
         p.setStrokeCap(Paint.Cap.ROUND);setClickable(true);
-        setContentDescription(mini?"小地图，轻触切换总览":"校园道路和候选立面，点选起点");
+        setContentDescription(mini?"小地图，轻触切换斜视与平面总览":"校园道路和候选立面，点选起点");
     }
-    void set(SurveyMap data){this.data=data;next=0;invalidate();}
+    void set(SurveyMap data){
+        this.data=data;next=0;
+        city.rebuild(data==null?null:data.map);
+        relief=mini&&data!=null&&data.map.terrain!=null?new ReliefPainter(data.map.terrain):null;
+        invalidate();
+    }
     void locate(Sample s,boolean video){
         if(data==null)return;
         Campus m=data.map;
@@ -64,7 +81,37 @@ final class CampusMap extends View {
         return "";
     }
     float x(Campus.V v){return (float)(getWidth()*.5+(v.x-cx)*scale);}
-    float y(Campus.V v){return (float)(getHeight()*.5-(v.y-cy)*scale);}
+    @Override public float sx(Campus.V v){return x(v);}
+    @Override public float sy(Campus.V v,double z){
+        return (float)(getHeight()*.5-((v.y-cy)*.76+(z-centerZ)*.65)*scale);
+    }
+    float y(Campus.V v){return oblique?sy(v,data.map.ground(v)):(float)(getHeight()*.5-(v.y-cy)*scale);}
+    boolean active(Campus.Wall wall){return hit!=null&&hit.center==wall||visible.contains(wall.id)||wall.id.equals(data.target);}
+    void blocks(Canvas c){
+        for(java.util.List<Campus.Wall> group:city){
+            float l=Float.POSITIVE_INFINITY,r=-l,t=l,b=-l;boolean focus=false;
+            for(Campus.Wall wall:group){
+                float a=x(wall.a);l=min(l,a);r=max(r,a);
+                t=min(t,sy(wall.a,wall.top()));b=max(b,sy(wall.a,wall.baseA));focus|=active(wall);
+            }
+            if(l>getWidth()||r<0||t>getHeight()||b<0)continue;
+            for(Campus.Wall wall:group){
+                float a=x(wall.a),dX=x(wall.b);
+                if((dX-a)*(wall.ccw?1:-1)<0)continue;
+                path.rewind();path.moveTo(a,sy(wall.a,wall.top()));path.lineTo(dX,sy(wall.b,wall.top()));
+                path.lineTo(dX,sy(wall.b,wall.baseB));path.lineTo(a,sy(wall.a,wall.baseA));path.close();
+                p.setColor(active(wall)?0xfff2b743:data.confirmed.contains(wall.id)?0xff41ac83:wall.a.y<wall.b.y?0xff51706e:0xff74938d);
+                c.drawPath(path,p);
+            }
+            path.rewind();boolean first=true;
+            for(Campus.Wall wall:group){
+                float a=x(wall.a),ty=sy(wall.a,wall.top());
+                if(first){path.moveTo(a,ty);first=false;}else path.lineTo(a,ty);
+            }
+            path.close();p.setColor(focus?0xffffe899:0xffbdd4c8);c.drawPath(path,p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.5f*d);p.setColor(0xff335753);c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
+        }
+    }
     void dot(Canvas c,Campus.V v,float r,int color){p.setColor(color);c.drawCircle(x(v),y(v),r*d,p);}
     void line(Canvas c,Campus.V a,Campus.V b,int color,float width){
         p.setColor(color);p.setStrokeWidth(width*d);c.drawLine(x(a),y(a),x(b),y(b),p);
@@ -84,11 +131,14 @@ final class CampusMap extends View {
         scale=min((w-margin)/max(10,m.maxX-m.minX),(h-margin)/max(10,m.maxY-m.minY))*zoom;
         cx=(m.minX+m.maxX)/2+offX;cy=(m.minY+m.maxY)/2+offY;
         if(mini&&position!=null&&!overview){scale=max(scale,w/110);cx=position.x;cy=position.y;}
+        oblique=mini&&!overview&&(relief!=null||!city.isEmpty());
+        centerZ=m.ground(cx,cy);
+        if(oblique&&relief!=null)relief.draw(c,this,true);
         for(Campus.Area a:m.areas){
             path.reset();for(Campus.V v:a.ring)if(v==a.ring.get(0))path.moveTo(x(v),y(v));else path.lineTo(x(v),y(v));
-            path.close();p.setColor(0xff355f56);c.drawPath(path,p);
+            path.close();p.setColor(ReliefPainter.cover(a,0xff355f56));c.drawPath(path,p);
         }
-        for(Campus.Wall t:m.walls){
+        if(!oblique)for(Campus.Wall t:m.walls){
             boolean active=hit!=null&&hit.center==t||visible.contains(t.id)||t.id.equals(data.target);
             line(c,t.a,t.b,active?0xffffda67:data.confirmed.contains(t.id)?0xff64e6af:0xff8faaa7,active?4:mini?1:2);
             if(!mini&&t.id.endsWith("/F1"))label(c,t.name,(x(t.a)+x(t.b))*.5f,(y(t.a)+y(t.b))*.5f-6*d,0xffd9eded,11);
@@ -103,6 +153,7 @@ final class CampusMap extends View {
             p.setColor(0x1655f0d9);c.drawPath(path,p);p.setStyle(Paint.Style.STROKE);p.setColor(0xff55f0d9);p.setStrokeWidth(2*d);
             c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
         }
+        if(oblique)blocks(c);
         if(!data.trace.isEmpty()){
             p.setColor(0xff8be0fa);
             int stride=1+data.trace.size()/2000;
@@ -129,9 +180,16 @@ final class CampusMap extends View {
             float x=x(position),y=y(position);
             if(Double.isFinite(bearing)){
                 p.setColor(0x6745bbff);float r=d*(mini?20:36);
-                c.drawArc(x-r,y-r,x+r,y+r,(float)bearing-90-fov*.5f,fov,true,p);
+                c.save();if(oblique)c.scale(1,.76f,x,y);
+                c.drawArc(x-r,y-r,x+r,y+r,(float)bearing-90-fov*.5f,fov,true,p);c.restore();
             }
             dot(c,position,6,Color.WHITE);dot(c,position,4,0xff008fef);
+        }
+        if(oblique&&relief!=null){
+            String height=position!=null&&m.terrain.inside(position.x,position.y)?
+                "≈"+round(centerZ+m.terrain.low)+" m":"↕ "+round(m.terrain.high-m.terrain.low)+" m";
+            p.setColor(0xe0102b28);c.drawRoundRect(6*d,h-23*d,66*d,h-5*d,5*d,5*d,p);
+            label(c,height,36*d,h-10*d,0xffd4f2d8,10);
         }
         label(c,"N",w-14*d,19*d,Color.WHITE,11);
         c.restoreToCount(saved);

@@ -115,7 +115,9 @@ final class WorldLens {
         double acc=frame.optDouble("accuracy",-1);
         if(!(acc>0&&acc<=Route.MAX_ERROR))return match;
         Campus.V p=m.point(frame.getDouble("lat"),frame.getDouble("lon"));
-        match.pose.put("position",new JSONArray(new double[]{p.x,p.y,EYE})).put("gpsAccuracyM",acc);
+        double eye=m.ground(p)+EYE;
+        match.pose.put("position",new JSONArray(new double[]{p.x,p.y,eye})).put("gpsAccuracyM",acc);
+        match.pose.put("groundModel",m.terrain==null?"flat":m.terrain.inside(p.x,p.y)?"terrain":"clamped_edge");
         double[] axis=direction(frame,.5,.5);
         if(axis==null)return match;
         match.pose.put("forward",new JSONArray(axis));
@@ -131,13 +133,17 @@ final class WorldLens {
             double h=hypot(ray[0],ray[1]);
             Campus.Wall w=m.ray(p.x,p.y,Route.angle(ray[0],ray[1]),toDegrees(atan2(ray[2],h)),range);
             double t=w==null?Double.POSITIVE_INFINITY:range[0]/max(1e-8,h);
-            double floor=ray[2]<0?-EYE/ray[2]:Double.POSITIVE_INFINITY;
+            double floor=m.terrain==null?(ray[2]<0?-EYE/ray[2]:Double.POSITIVE_INFINITY):
+                m.terrain.range(p.x,p.y,ray[0],ray[1],ray[2],min(160,t));
             if(floor<t){w=null;t=floor;}
             if(t>160)continue;
-            double x=p.x+ray[0]*t,y=p.y+ray[1]*t,z=max(0,EYE+ray[2]*t);
+            double x=p.x+ray[0]*t,y=p.y+ray[1]*t,z=w==null?m.ground(x,y):eye+ray[2]*t;
             String id=w==null?ground(m,x,y):w.id;
             int cell=-1;
-            if(w!=null)cell=min(3,(int)(w.frac(new Campus.V(-1,x,y))*4))+4*min(2,(int)(3*z/w.height));
+            if(w!=null){
+                double uWall=w.frac(new Campus.V(-1,x,y)),base=w.base(uWall);
+                cell=min(3,(int)(uWall*4))+4*max(0,min(2,(int)(3*(z-base)/(w.top()-base))));
+            }
             match.hits.computeIfAbsent(id,k->new Patch()).add(u,v,t,cell);
             if(u==.5&&v==.5){
                 match.center=id;

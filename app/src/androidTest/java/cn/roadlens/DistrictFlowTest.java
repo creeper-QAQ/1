@@ -1,0 +1,144 @@
+package cn.roadlens;
+
+import android.content.*;
+import android.graphics.*;
+import android.util.Log;
+import android.view.*;
+import androidx.test.core.app.*;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.*;
+import org.json.*;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class DistrictFlowTest {
+    final Context ctx=ApplicationProvider.getApplicationContext();
+    File root,rd;
+    Fence fence;
+    double[] p(double x,double y){return new double[]{x/Route.M,y/Route.M};}
+    @Before public void setup()throws Exception{
+        root=Archive.dir(ctx.getCacheDir(),"relief-"+Archive.id());
+        File project=Archive.create(root,"project","test");
+        rd=Archive.create(new File(project,"roads"),"road","capture");
+        Archive.save(new File(rd,"road.json"),Archive.road(rd).put("world",true));
+        fence=new Fence(Arrays.asList(p(0,0),p(130,0),p(130,110),p(0,110)),"范围",true);
+        FenceFile.save(rd,fence,Collections.emptyList());
+    }
+    @After public void cleanup()throws Exception{Archive.remove(root);}
+    JSONObject way(int id,String type,String val,int... xy)throws Exception{
+        JSONArray pts=new JSONArray();
+        for(int i=0;i<xy.length;i+=2)pts.put(new JSONObject().put("lon",xy[i]/Route.M).put("lat",xy[i+1]/Route.M));
+        return new JSONObject().put("id",id).put("type","way").put("geometry",pts)
+            .put("tags",new JSONObject().put(type,val).put("building:levels",id+1));
+    }
+    class Fixture implements DistrictLoader.Data {
+        boolean noWays,noTiles;
+        @Override public JSONObject ways(Fence f)throws Exception{
+            if(noWays)throw new IOException("没有连接");
+            return new JSONObject().put("elements",new JSONArray()
+                .put(way(1,"building","yes",6,8,44,8,44,32,6,32,6,8))
+                .put(way(2,"building","yes",16,64,53,64,53,102,16,102,16,64))
+                .put(way(3,"building","yes",78,60,120,60,120,80,96,80,96,100,78,100,78,60))
+                .put(way(4,"highway","footway",-20,46,65,46,170,46))
+                .put(way(5,"highway","footway",65,-10,65,46,65,130))
+                .put(way(6,"natural","water",90,8,121,8,121,35,90,35,90,8)));
+        }
+        @Override public int[] load(int z,int x,int y)throws Exception{
+            if(noTiles)throw new IOException("中断");
+            Bitmap tile=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888);
+            int mid=128<<z;
+            for(int i=0;i<256;i++)for(int j=0;j<256;j++){
+                int m=Math.max(1,Math.min(200,28+2*(x*256+i-mid)-(y*256+j-mid)));
+                tile.setPixel(i,j,0xff800000|(m<<8));
+            }
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            tile.compress(Bitmap.CompressFormat.PNG,100,out);tile.recycle();
+            return DistrictLoader.pixels(out.toByteArray());
+        }
+    }
+    void render(SurveyMap s,WorldIndex idx,String prefix)throws Exception{
+        AtomicReference<Throwable> failed=new AtomicReference<>();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            try{
+                WorldView view=new WorldView(ctx,s,idx);CampusMap mini=new CampusMap(ctx,true);
+                mini.set(s);mini.position=s.map.point(48/Route.M,68/Route.M);mini.bearing=45;
+                for(View v:new View[]{view,mini}){
+                    int w=v==mini?440:1040,h=v==mini?440:820;v.layout(0,0,w,h);
+                    Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+                    v.draw(new Canvas(b));
+                    try(FileOutputStream out=new FileOutputStream(new File(ctx.getCacheDir(),prefix+(v==mini?"-mini":"-model")+".png"))){
+                        b.compress(Bitmap.CompressFormat.PNG,100,out);
+                    }
+                    if(v==mini){
+                        assertTrue(mini.oblique);
+                        assertEquals(3,mini.city.size());
+                        mini.overview=true;mini.draw(new Canvas(b));assertFalse(mini.oblique);
+                    }else assertTrue(view.panels.size()>4);
+                    b.recycle();
+                }
+            }catch(Throwable e){failed.set(e);}
+        });
+        if(failed.get()!=null)throw new AssertionError(failed.get());
+    }
+    @Test public void terrainAndObjectsRoundTrip()throws Exception{
+        District draft=DistrictLoader.fetch(fence,null,new Fixture(),true,true,x->{});
+        assertEquals(3,draft.buildings);assertEquals(2,draft.roads);assertEquals(1,draft.areas);
+        assertTrue(draft.terrain.high-draft.terrain.low>5);
+        assertFalse(SurveyMap.base(rd).exists());
+        DistrictLoader.commit(rd,draft,null);
+        SurveyMap s=SurveyMap.open(rd,Archive.review(rd,true).c);s.save();
+        assertEquals(14,s.map.walls.size());assertTrue(s.map.osm);
+        assertEquals(0,s.plan.unreachable);assertEquals(s.map.roads.size(),s.allowed.size());
+        WorldIndex idx=new WorldIndex(s.map,Collections.emptyList());
+        render(s,idx,"terrain");
+        File pack=new File(ctx.getCacheDir(),"terrain-check.zip");WorldPack.write(pack,s,idx);
+        try(ZipFile z=new ZipFile(pack)){
+            assertTrue(WorldFlowTest.read(z,"scene.obj").contains("o terrain\n"));
+            assertTrue(WorldFlowTest.read(z,"SOURCES.txt").contains("ODbL"));
+        }
+        try{DistrictLoader.commit(rd,draft,null);fail("stale preview");}catch(IOException ok){}
+        Log.i("RoadLensCheck","terrain synthetic 3 buildings, paths, water, model + mini, ZIP, stale preview refused");
+    }
+    @Test public void independentFailuresAndOfflineJson()throws Exception{
+        Fixture data=new Fixture();data.noTiles=true;
+        District geo=DistrictLoader.fetch(fence,null,data,true,true,x->{});
+        assertNull(geo.terrain);assertEquals(3,geo.buildings);assertEquals(1,geo.warnings.size());
+        data.noTiles=false;data.noWays=true;
+        District relief=DistrictLoader.fetch(fence,null,data,true,true,x->{});
+        assertEquals(0,relief.roads);assertNotNull(relief.terrain);
+        data.noTiles=true;
+        District none=DistrictLoader.fetch(fence,null,data,true,true,x->{});
+        assertFalse(none.changed());assertFalse(SurveyMap.base(rd).exists());
+        JSONObject disk=new Fixture().ways(fence).put("roadlensTerrain",relief.terrain.json());
+        District d=DistrictLoader.local(fence,null,new ByteArrayInputStream(disk.toString().getBytes("UTF-8")));
+        assertEquals(2,d.roads);assertNotNull(d.terrain);
+        DistrictLoader.commit(rd,d,null);
+        SurveyMap.correct(rd,"osm-w2",21);
+        assertEquals(21,SurveyMap.model(rd).byId.get("osm-w2/F1").height,.01);
+    }
+    @Test public void parallelEdgesProduceOnlyCandidatePaths(){
+        Bitmap b=Bitmap.createBitmap(600,380,Bitmap.Config.ARGB_8888);
+        b.eraseColor(Color.rgb(40,60,75));
+        Canvas c=new Canvas(b);Paint pen=new Paint();pen.setColor(Color.LTGRAY);
+        c.drawRect(5,168,595,192,pen);
+        List<RoadFinder.Strip> strips=RoadFinder.find(b,Collections.emptyList());b.recycle();
+        assertTrue(strips.stream().anyMatch(s->s.length>430&&s.distance(260,180)<4&&s.shape().inferred));
+        assertFalse(SurveyMap.base(rd).exists());
+    }
+    @Test public void optionalPublicExample()throws Exception{
+        if(!"yes".equals(InstrumentationRegistry.getArguments().getString("testPublicArea")))return;
+        // Fixed example in the Overpass manual, never a device fix or a user project.
+        Fence sample=new Fence(Arrays.asList(new double[]{-.001,51.477},new double[]{.001,51.477},
+            new double[]{.001,51.478},new double[]{-.001,51.478}),"Public example",true);
+        District d=DistrictLoader.fetch(sample,null,new DistrictLoader.Online(),true,true,x->{});
+        String result="ways="+d.roads+" buildings="+d.buildings+" areas="+d.areas+" dem="+(d.terrain!=null)+" "+d.summary();
+        Archive.write(new File(ctx.getCacheDir(),"public-test.txt"),result);
+        Log.i("RoadLensCheck","public sample "+result);
+    }
+}

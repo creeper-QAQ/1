@@ -234,7 +234,7 @@ public final class FenceActivity extends Activity {
         if(mode!=0){u.say("请先完成绘制");return;}
         Fence ready;try{ready=new Fence(outline,title,restrict);}catch(Exception e){u.say(e.getMessage());return;}
         LinearLayout box=form();EditText name=u.field(box,"围栏名称",title);
-        u.info(box,ready.stats()+"\n取景期间提醒进出，越界继续录像。");
+        u.info(box,ready.stats()+"\n保存后可生成街区。越界会提醒并继续录像。");
         CheckBox check=new CheckBox(this);check.setText("仅在围栏内规划步行路线");check.setTextColor(INK);check.setChecked(restrict);u.add(box,check,10);
         u.info(box,"启用后，跨越边界的整小段道路会跳过。仅保留沿途可见的步道才能规划。");
         if(!extras.isEmpty())u.info(box,"将追加 "+extras.size()+" 个对象到底图。保存后固定其编号和轮廓。");
