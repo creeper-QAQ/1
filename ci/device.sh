@@ -56,6 +56,7 @@ grep -q 'OK (.* test' device-results/result.txt
 if git log -1 --format=%s | grep -Fq '[public-sample]'; then
   timeout 85 adb shell am instrument -w -r -e testPublicArea yes -e class 'cn.roadlens.DistrictFlowTest#optionalPublicExample' cn.roadlens.terrain.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/public-run.txt || true
   adb exec-out run-as cn.roadlens.terrain cat cache/public-test.txt > device-results/public-test.txt || true
+  adb exec-out run-as cn.roadlens.terrain cat cache/public-screen.png > device-results/public-screen.png || true
   head -c 600 device-results/public-test.txt || true
 fi
 mkdir -p "$RUNNER_TEMP/phone-roundtrip"

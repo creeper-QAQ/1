@@ -97,6 +97,9 @@ final class SurveyMap {
         File settings=new File(road,"itinerary.json");
         JSONObject cfg=settings.isFile()?Archive.obj(settings):new JSONObject();
         data.start=cfg.optInt("start",0);
+        JSONArray previous=cfg.optJSONArray("steps");
+        if(m.osm&&(previous==null||previous.length()==0)&&!cfg.optBoolean("osmStart",false))
+            data.start=m.largestComponent(data.allowed);
         data.fill=cfg.optBoolean("fill",c.route!=null)||Archive.takes(road).length>cfg.optInt("takeCount",0);
         data.target=cfg.optString("target","");
         for(File other:Archive.dirs(road.getParentFile())){
@@ -187,7 +190,7 @@ final class SurveyMap {
                 .put("directionTasks",new JSONArray(tasks.getOrDefault(e,new LinkedHashSet<>()))));
         }
         Archive.save(new File(road,"itinerary.json"),new JSONObject().put("start",start).put("fill",fill)
-            .put("fenceRestricted",allowed!=null).put("eligibleSegments",allowed==null?map.roads.size():allowed.size())
+            .put("osmStart",map.osm).put("fenceRestricted",allowed!=null).put("eligibleSegments",allowed==null?map.roads.size():allowed.size())
             .put("target",target).put("takeCount",Archive.takes(road).length).put("unreachable",plan.unreachable).put("steps",stops).put("metres",plan.metres));
         Archive.save(new File(road,"virtual_walls.json"),corridor==null?new JSONObject().put("enabled",false):corridor.json());
         if(map.anchored)Archive.save(new File(road,"scene.json"),map.scene().put("confirmedReferenceFaces",new JSONArray(confirmed))

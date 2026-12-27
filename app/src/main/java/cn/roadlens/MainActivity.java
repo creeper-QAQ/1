@@ -19,7 +19,7 @@ import java.util.concurrent.*;
 import static cn.roadlens.Ui.*;
 
 public final class MainActivity extends ComponentActivity {
-    static final int RECORD=41,TREE=42,ONE=43,PERMS=44,MAP=45,AR_CHECK=46,ATLAS=47,PACK=48,FENCE=49,DISTRICT=50;
+    static final int RECORD=41,TREE=42,ONE=43,PERMS=44,MAP=45,AR_CHECK=46,ATLAS=47,PACK=48,FENCE=49,DISTRICT=50,RESTORE_MAP=51;
     WorldIndex world;
     String selection="";
     boolean worldMode(){return settings!=null&&settings.optBoolean("world");}
@@ -763,6 +763,15 @@ public final class MainActivity extends ComponentActivity {
         }
         if(result!=RESULT_OK||intent==null||intent.getData()==null)return;
         Uri dest=intent.getData();String[] receipt={""};
+        if(request==RESTORE_MAP){
+            MapRestore[] draft={null};
+            async("核对旧版街区",()->{
+                try(InputStream in=getContentResolver().openInputStream(dest)){draft[0]=MapRestore.parse(in);}
+            },()->confirm("恢复地图到空白项目",draft[0].summary(),()->async("恢复底图和围栏",()->{
+                draft[0].install(road);readRoad();
+            },this::roadPage)));
+            return;
+        }
         if(request==DISTRICT){new BuildPanel(this).load(dest,false,false);return;}
         if(request==PACK){new WorldStudio(this).save(dest);return;}
         if(request==MAP){

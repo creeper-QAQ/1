@@ -222,7 +222,7 @@ public final class AtlasActivity extends Activity {
         LinearLayout box=u.col();box.setPadding(u.dp(20),0,u.dp(20),0);
         EditText field=u.field(box,"缺少楼高时的假定层数，每层 3.2 米",""+floors);
         boolean roadDrawn=saved.stream().anyMatch(s->s.kind.equals("road"));
-        u.info(box,(roadDrawn?"":"未绘步道，首次自动规划将不可用。\n")+"请核对重叠轮廓和路口。新对象会追加到底图，保存后轮廓固定。");
+        u.info(box,(roadDrawn||SurveyMap.base(road).exists()?"":"未绘步道，首次自动规划将不可用。\n")+"请核对重叠轮廓和路口。新对象会追加到底图，保存后轮廓固定。");
         AlertDialog d=new AlertDialog.Builder(this).setTitle("生成 "+saved.size()+" 个对象").setView(box)
             .setPositiveButton("生成",null).setNegativeButton("返回编辑",null).show();
         d.getButton(-1).setOnClickListener(v->{

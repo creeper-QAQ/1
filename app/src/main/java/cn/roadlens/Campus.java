@@ -31,10 +31,10 @@ final class Campus {
         boolean needed(){return !covered()||missing;}
     }
     static final class Wall extends Edge {
-        final String building; double height,baseA,baseB,deck; boolean assumed,edited,levels;
+        final String building; double height,baseA,baseB,deck; boolean assumed,edited,levels; final boolean ccw;
         double top(){return deck+height;}
         double base(double u){return baseA+(baseB-baseA)*u;}
-        String heightSource(){return edited?"manual":!assumed?"map":levels?"levels":"default";} final boolean ccw;
+        String heightSource(){return edited?"manual":!assumed?"map":levels?"levels":"default";}
         final double normal;
         Wall(V a,V b,String building,String name,int i,double h,boolean guess,boolean ccw){
             super(a,b,building+"/F"+(i+1),name);this.building=building;this.height=h;this.assumed=guess;this.ccw=ccw;
@@ -240,6 +240,26 @@ final class Campus {
         if(e==null)return;
         int bit=1<<min(3,(int)(4*e.frac(v)));e.walked|=bit;
         if(usable&&s.linked&&!s.repeat&&s.issue.isEmpty())e.clear|=bit;
+    }
+    // A clipped street can leave an isolated tip first in the OSM response.
+    int largestComponent(Set<Edge> allowed){
+        boolean[] seen=new boolean[nodes.size()];int start=0;double longest=0;
+        ArrayDeque<V> queue=new ArrayDeque<>();
+        for(V initial:nodes){
+            if(seen[initial.i])continue;
+            double length=0;seen[initial.i]=true;queue.add(initial);
+            while(!queue.isEmpty()){
+                V v=queue.remove();
+                for(Edge e:v.edges){
+                    if(allowed!=null&&!allowed.contains(e))continue;
+                    if(v==e.a)length+=e.len;
+                    V other=e.other(v);
+                    if(!seen[other.i]){queue.add(other);seen[other.i]=true;}
+                }
+            }
+            if(length>longest){longest=length;start=initial.i;}
+        }
+        return start;
     }
     // Greedy edge service. Travel to the nearest unfinished edge only via the graph.
     Plan plan(int from,boolean fill){return plan(from,fill,null);}

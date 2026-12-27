@@ -40,11 +40,13 @@ final class WorldStudio {
             u.info(p,"选择俯视图，标定两个地标。点选屋顶、描出步道和场地，即可生成带坐标的三维粗模。");
             u.add(p,u.primary(saved?"继续上次的制图草稿":"选择卫星图",()->a.startActivityForResult(new Intent(a,AtlasActivity.class)
                 .putExtra("road",a.road.getAbsolutePath()),MainActivity.ATLAS)),12);
-            LinearLayout g=u.card(root);u.title(g,"已有地图数据");
+            LinearLayout g=u.card(root);u.title(g,"已有地图或旧项目");
             u.info(g,"使用 WGS84 GeoJSON，建筑须有唯一编号。步行线在路口共用顶点，场地多边形加 surface=ground。文件上限 4 MB。");
             u.add(g,u.light("导入 GeoJSON",()->a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),MainActivity.MAP)),10);
-            u.info(root,"为了让照片编号始终对应同一面墙，每个项目绑定一张底图。不同区域可以分开建档。");return;
+            u.add(g,u.light("从旧版 AI 包或围栏文件恢复地图",()->a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),MainActivity.RESTORE_MAP)),10);
+            u.info(root,"旧版 AI 包只恢复地图信息。原始素材、拍摄记录和贴图请保留在旧版。");return;
         }
         WorldIndex idx=a.world;
         SurveyMap s=a.survey;Campus m=s.map;

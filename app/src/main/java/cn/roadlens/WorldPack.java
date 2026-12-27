@@ -27,7 +27,7 @@ final class WorldPack {
         有 terrain 时使用地形网格，meters 为近似海拔，按由南往北的行存储，每行从西向东。减去 datumM 得到场景 Z。xy0 是网格西南角，spacingXY 为东西、南北间距。网格外沿用边缘值。
         墙脚按 baseA、baseB 连接，屋顶在 topZ。heightSource 为 manual 人工、map 地图标注、levels 层数推算或 default 三层占位。道路端点按 zA、zB 起伏，地面和屋顶均为近似，勿推断台阶高度。未含高程时使用平地假设。
         数据来源见 SOURCES.txt。路网未核查可通行性。
-        trajectory.csv 按录像分段，步行轨迹不等于有效覆盖。itinerary.json 为计划路径，不能当成实走记录。
+        trajectory.csv 的 ground_z_m 和 camera_z_m 仅在有地形时提供，均使用局部 Z。文件按录像分段，步行轨迹不等于有效覆盖。itinerary.json 为计划路径，不能当成实走记录。
         """;
     static void add(ZipOutputStream z,String name,String text)throws Exception{
         z.putNextEntry(new ZipEntry(name));z.write(text.getBytes(StandardCharsets.UTF_8));z.closeEntry();
@@ -74,14 +74,14 @@ final class WorldPack {
             }
             z.closeEntry();
             z.putNextEntry(new ZipEntry("trajectory.csv"));
-            z.write(("session,elapsed_ns,lon,lat,east_m,north_m,accuracy_m"+(s.fence==null?"":",fence_at_export")+"\n").getBytes(StandardCharsets.UTF_8));
+            z.write(("session,elapsed_ns,lon,lat,east_m,north_m,accuracy_m"+(s.map.terrain==null?"":",ground_z_m,camera_z_m")+(s.fence==null?"":",fence_at_export")+"\n").getBytes(StandardCharsets.UTF_8));
             for(File rd:Archive.dirs(r.getParentFile()))for(File take:Archive.takes(rd)){
                 File f=new File(take,"session.json");if(!f.exists()||!Archive.usable(take,Archive.obj(f)))continue;
                 Route.Fix last=null;
                 for(Route.Fix fix:Archive.track(take)){
                     if(!fix.fresh(fix.ns)||last!=null&&(last.ns>=fix.ns||Route.distance(last,fix)>max(8,(fix.ns-last.ns)/1e9*3+max(last.accuracy,fix.accuracy))))continue;
                     Campus.V p=s.map.point(fix.lat,fix.lon);
-                    z.write((take.getName()+","+fix.ns+","+fix.lon+","+fix.lat+","+p.x+","+p.y+","+fix.accuracy+(s.fence==null?"":","+s.fence.classify(fix.lon,fix.lat,fix.accuracy))+"\n").getBytes(StandardCharsets.UTF_8));
+                    z.write((take.getName()+","+fix.ns+","+fix.lon+","+fix.lat+","+p.x+","+p.y+","+fix.accuracy+(s.map.terrain==null?"":","+s.map.ground(p)+","+(s.map.ground(p)+WorldLens.EYE))+(s.fence==null?"":","+s.fence.classify(fix.lon,fix.lat,fix.accuracy))+"\n").getBytes(StandardCharsets.UTF_8));
                     last=fix;
                 }
             }

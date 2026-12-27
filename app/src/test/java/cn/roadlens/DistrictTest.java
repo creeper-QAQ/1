@@ -40,6 +40,15 @@ public class DistrictTest {
         for(Campus.Edge e:m.roads){assertTrue(f.allows(m,e));length+=e.len;}
         assertEquals(80,length,.01);assertTrue(m.plan(0,false).unreachable>0);
     }
+    @Test public void isolatedTipDoesNotChooseInitialItinerary()throws Exception{
+        District d=new District(fence(),null);
+        d.addOsm(raw(street(1,5,-5,5,2),street(2,0,25,50,25,100,25)));
+        Campus m=Campus.parse(d.base);
+        Campus.Plan plan=m.plan(m.largestComponent(null),false);
+        assertEquals(1,plan.unreachable);assertEquals(100,plan.metres,.05);
+        Set<Campus.Edge> allowed=Collections.singleton(m.roads.get(0));
+        assertEquals(0,m.largestComponent(allowed));
+    }
     @Test public void stableWayIdsHeightsAndLandClass()throws Exception{
         District d=new District(fence(),null);
         JSONObject ways=raw(roof(10,0,"height","12.6 m"),roof(11,25,"building:levels","5"),

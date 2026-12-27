@@ -16,7 +16,7 @@ final class Relief {
         if(!(w>=-180&&w<e&&e<=180&&s>=-85&&s<n&&n<=85)||cols<2||rows<2||cols>101||rows>101||
             cols*rows!=data.length||e-w>1||n-s>.25)throw new IOException("高程网格范围或尺寸错误");
         west=w;south=s;east=e;north=n;this.cols=cols;this.rows=rows;
-        this.source=source;meters=data.clone();
+        this.source=source.length()>80?"local":source;meters=data.clone();
         double a=Double.POSITIVE_INFINITY,b=-a;
         for(double z:data){
             if(!(z>=-1000&&z<=9500))throw new IOException("高程数据有空洞，保留原地形");

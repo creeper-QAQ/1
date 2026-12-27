@@ -92,10 +92,22 @@ public class DistrictFlowTest {
         assertTrue(draft.terrain.high-draft.terrain.low>5);
         assertFalse(SurveyMap.base(rd).exists());
         DistrictLoader.commit(rd,draft,null);
+        File t=Archive.dir(new File(rd,"sessions"),"terrain"),refs=Archive.dir(t,"references");
+        Archive.save(new File(t,"session.json"),new JSONObject().put("readable",true).put("frames",10));
+        Archive.write(new File(t,"video.mp4"),"synthetic index fixture");
+        Archive.write(new File(t,"gps.csv"),"header\n1000000,0,"+46/Route.M+","+32/Route.M+",2,1,gps\n");
+        Bitmap b=Bitmap.createBitmap(50,40,Bitmap.Config.ARGB_8888);
+        try(FileOutputStream out=new FileOutputStream(new File(refs,"view.jpg"))){b.compress(Bitmap.CompressFormat.JPEG,90,out);}b.recycle();
+        JSONObject j=new JSONObject().put("file","view.jpg").put("state","pending").put("lat",46/Route.M).put("lon",32/Route.M)
+            .put("accuracy",2).put("az",0).put("pitch",8).put("headingError",3);
+        Archive.save(References.index(t),new JSONObject().put("frames",new JSONArray().put(j)));
         SurveyMap s=SurveyMap.open(rd,Archive.review(rd,true).c);s.save();
         assertEquals(14,s.map.walls.size());assertTrue(s.map.osm);
         assertEquals(0,s.plan.unreachable);assertEquals(s.map.roads.size(),s.allowed.size());
-        WorldIndex idx=new WorldIndex(s.map,Collections.emptyList());
+        WorldIndex idx=new WorldIndex(s.map,References.list(rd));
+        assertEquals(1,idx.frames.size());
+        WorldLens.Match hit=idx.frames.values().iterator().next();
+        assertTrue(hit.center.startsWith("osm-w2/F"));
         render(s,idx,"terrain");
         File pack=new File(ctx.getCacheDir(),"terrain-check.zip");WorldPack.write(pack,s,idx);
         try(ZipFile z=new ZipFile(pack)){
@@ -131,14 +143,59 @@ public class DistrictFlowTest {
         assertTrue(strips.stream().anyMatch(s->s.length>430&&s.distance(260,180)<4&&s.shape().inferred));
         assertFalse(SurveyMap.base(rd).exists());
     }
+    @Test public void restoreOlderMapHeadersAndPreserveManualHeights()throws Exception{
+        District d=DistrictLoader.fetch(fence,null,new Fixture(),true,true,x->{});
+        DistrictLoader.commit(rd,d,null);SurveyMap.correct(rd,"osm-w2",22.7);
+        SurveyMap s=SurveyMap.open(rd,Archive.review(rd,true).c);s.save();
+        File pack=new File(root,"map.zip");
+        WorldPack.write(pack,s,new WorldIndex(s.map,Collections.emptyList()));
+        MapRestore draft;
+        try(InputStream in=new FileInputStream(pack)){draft=MapRestore.parse(in);}
+        File next=Archive.create(new File(Archive.create(root,"project","new"),"roads"),"road","new");
+        draft.install(next);
+        assertNotNull(SurveyMap.model(next).terrain);
+        assertEquals("范围",FenceFile.load(next).name);
+        assertEquals(22.7,SurveyMap.model(next).byId.get("osm-w2/F1").height,.001);
+        assertEquals(0,Archive.takes(next).length);
+        try{draft.install(next);fail("overwrite");}catch(IOException ok){}
+        ByteArrayOutputStream legacy=new ByteArrayOutputStream();
+        try(ZipOutputStream out=new ZipOutputStream(legacy)){
+            WorldPack.add(out,"PROMPT.md","old");
+            WorldPack.add(out,"campus.geojson","{\"type\":\"FeatureCollection\",\"features\":[]}");
+            WorldPack.add(out,"fence.geojson",fence.json().toString());
+            WorldPack.add(out,"scene.json","{\"axis\":\"east_north_up\"}");
+        }
+        MapRestore old=MapRestore.parse(new ByteArrayInputStream(legacy.toByteArray()));
+        assertNull(old.geometry);assertEquals("范围",old.fence.name);
+    }
     @Test public void optionalPublicExample()throws Exception{
-        if(!"yes".equals(InstrumentationRegistry.getArguments().getString("testPublicArea")))return;
+
         // Fixed example in the Overpass manual, never a device fix or a user project.
         Fence sample=new Fence(Arrays.asList(new double[]{-.001,51.477},new double[]{.001,51.477},
             new double[]{.001,51.478},new double[]{-.001,51.478}),"Public example",true);
+        String q=District.query(sample);
+        assertTrue(q.contains("[out:json]"));assertTrue(q.endsWith("out geom;"));assertFalse(q.contains(sample.name));
+        if(!"yes".equals(InstrumentationRegistry.getArguments().getString("testPublicArea")))return;
         District d=DistrictLoader.fetch(sample,null,new DistrictLoader.Online(),true,true,x->{});
         String result="ways="+d.roads+" buildings="+d.buildings+" areas="+d.areas+" dem="+(d.terrain!=null)+" "+d.summary();
         Archive.write(new File(ctx.getCacheDir(),"public-test.txt"),result);
         Log.i("RoadLensCheck","public sample "+result);
+        assertTrue(result,d.roads>0&&d.buildings>0&&d.terrain!=null);
+        FenceFile.save(rd,sample,Collections.emptyList());
+        DistrictLoader.commit(rd,d,null);
+        try(ActivityScenario<MainActivity> sc=ActivityScenario.launch(MainActivity.class)){
+            sc.onActivity(a->{
+                try{
+                    a.road=rd;a.readRoad();a.roadPage();
+                    assertNotNull(CameraFlowTest.find(a.getWindow().getDecorView(),"补充路网与地形"));
+                }catch(Exception e){throw new RuntimeException(e);}
+            });
+            android.os.SystemClock.sleep(720);
+            Bitmap screen=InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+            assertNotNull(screen);
+            try(FileOutputStream out=new FileOutputStream(new File(ctx.getCacheDir(),"public-screen.png"))){
+                screen.compress(Bitmap.CompressFormat.PNG,100,out);
+            }finally{screen.recycle();}
+        }
     }
 }

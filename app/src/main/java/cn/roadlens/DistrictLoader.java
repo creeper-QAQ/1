@@ -112,6 +112,7 @@ final class DistrictLoader {
             throw new IOException("底图或围栏已变化，请重新生成");
         if(!draft.changed())throw new IOException("没有可保存的新数据");
         draft.validate();
+        Archive.write(new File(base.getParentFile(),"SOURCES.txt"),MapCredits.TEXT);
         Archive.write(base,draft.base.toString());
     }
 }
